@@ -282,7 +282,7 @@ int main(int argc, char **argv) {
                 controller.markers() == markers && controller.sceneLayers() == layers && controller.cloudViews() == views, "Paused edit or camera state changed");
             controller.setTopicDisplayEnabled(1, true);
             expect(controller.topicDisplays()[1].toMap()["enabled"].toBool() && controller.topicDisplays()[2].toMap()["enabled"].toBool(), "Single TF node split into conflicting visibility states");
-            const auto project = directory.filePath(beforeBag ? "before.slamfpv" : "after.slamfpv");
+            const auto project = directory.filePath(beforeBag ? "before.uavstudio" : "after.uavstudio");
             controller.saveProjectAs(QUrl::fromLocalFile(project));
             const auto saved = replay::ProjectDocument::load(project).topicLayout();
             expect(saved.displays[0].enabled && saved.displays[1].enabled && saved.displays[2].enabled, "Visibility was not persisted");

@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$AppDirectory,
     [Parameter(Mandatory = $true)][string]$NsisCompiler,
-    [string]$Version = '0.1.1',
+    [string]$Version,
     [string]$DisplayVersion = $Version,
     [string]$VideoFile,
     [string]$ArtifactDirectory,
@@ -14,6 +14,8 @@ $repository = (Resolve-Path "$PSScriptRoot/../..").Path
 . "$repository/native/installer/native-rviz-host.ps1"
 . "$repository/native/installer/windows-package.ps1"
 $metadata = Get-Content -LiteralPath (Join-Path $repository 'app-metadata.json') -Raw | ConvertFrom-Json
+if (!$Version) { $Version = $metadata.version }
+if (!$DisplayVersion) { $DisplayVersion = $Version }
 $AppDirectory = (Resolve-Path -LiteralPath $AppDirectory).Path
 $NsisCompiler = (Resolve-Path -LiteralPath $NsisCompiler).Path
 if ($VideoFile) { $VideoFile = (Resolve-Path -LiteralPath $VideoFile).Path }
@@ -121,8 +123,8 @@ try {
     $report.install_exit_code=$process.ExitCode
     Check ($process.ExitCode -eq 0) "complete isolated installation succeeds (actual $($process.ExitCode))"
     Check ((Get-FileHash -LiteralPath (Join-Path $installedApp 'uav-studio-install.json')).Hash -eq $manifest.sha256) 'installed ownership manifest matches the compiler-pinned isolated fixture identity'
-    Check ((Get-ItemPropertyValue -LiteralPath $uninstallRoot -Name DisplayVersion) -eq $DisplayVersion) 'installed preview version label matches the package'
-    Check ((Get-Item -LiteralPath $setup).VersionInfo.FileVersion -eq $DisplayVersion) 'installer file version retains the preview label'
+    Check ((Get-ItemPropertyValue -LiteralPath $uninstallRoot -Name DisplayVersion) -eq $DisplayVersion) 'installed version label matches the package'
+    Check ((Get-Item -LiteralPath $setup).VersionInfo.FileVersion -eq $DisplayVersion) 'installer file version retains the product version'
 
     $files = @(Get-ChildItem -LiteralPath $AppDirectory -File -Recurse)
     $mismatches = @()

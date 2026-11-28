@@ -7,7 +7,7 @@ Window {
     minimumHeight: 720
     maximumWidth: 1280
     maximumHeight: 720
-    title: "Planner Replay Studio · 导出"
+    title: "UAV Studio · 导出"
     visible: true
 
     ReplayCanvas {

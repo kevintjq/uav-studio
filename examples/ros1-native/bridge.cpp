@@ -1,7 +1,6 @@
 #include "bridge_wire.h"
 
 #include <QCoreApplication>
-#include <QCoreApplication>
 #include <QHostAddress>
 #include <QTcpSocket>
 #include <ros/ros.h>
@@ -25,8 +24,7 @@ bool send(QTcpSocket &socket, const QByteArray &message)
 
 int main(int argc, char **argv)
 {
-    ros::init(argc, argv, "planner_replay_bridge");
-    QCoreApplication application(argc, argv);
+    ros::init(argc, argv, "uav_studio_bridge");
     QCoreApplication application(argc, argv);
     ros::NodeHandle node, parameters("~");
     std::string cloud, odometry;
@@ -41,7 +39,7 @@ int main(int argc, char **argv)
     QTcpSocket socket;
     socket.connectToHost(QHostAddress::LocalHost, quint16(port));
     if (!socket.waitForConnected(10'000) || !send(socket, replay::bridge::Magic)) {
-        ROS_ERROR_STREAM("Could not connect to Planner Replay: " << socket.errorString().toStdString());
+        ROS_ERROR_STREAM("Could not connect to UAV Studio: " << socket.errorString().toStdString());
         return 1;
     }
     const std::array<std::string, 4> topics{cloud, odometry, "/tf", "/tf_static"};
@@ -62,7 +60,7 @@ int main(int argc, char **argv)
                         QByteArray::fromStdString(message->getDataType()), QByteArray::fromStdString(message->getMessageDefinition()),
                         std::move(payload)});
                     if (!send(socket, packet)) {
-                        ROS_INFO("Planner Replay stopped receiving.");
+                        ROS_INFO("UAV Studio stopped receiving.");
                         ros::shutdown();
                     }
                 } catch (const std::exception &error) {

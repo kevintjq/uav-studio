@@ -154,7 +154,7 @@ ApplicationWindow {
     FileDialog {
         id: projectDialog
         title: "打开 UAV Studio 项目（兼容旧格式）"
-        nameFilters: ["UAV Studio 项目 (*.uavstudio *.slamfpv)"]
+        nameFilters: ["UAV Studio 项目 (*.uavstudio)"]
         onAccepted: replay.openProject(selectedFile)
     }
     FileDialog {
@@ -162,7 +162,7 @@ ApplicationWindow {
         title: "保存 UAV Studio 项目（兼容旧格式）"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "uavstudio"
-        nameFilters: ["UAV Studio 项目 (*.uavstudio *.slamfpv)"]
+        nameFilters: ["UAV Studio 项目 (*.uavstudio)"]
         onAccepted: window.saveProject(selectedFile, "project")
     }
     FileDialog {
@@ -391,7 +391,7 @@ ApplicationWindow {
         const path = urls[0].toString().toLowerCase()
         if (/\.(rviz|yaml|yml)$/.test(path)) return "rviz"
         if (/\.bag$/.test(path)) return "bag"
-        if (/\.(uavstudio|slamfpv)$/.test(path)) return "project"
+        if (/\.uavstudio$/.test(path)) return "project"
         return ""
     }
     DropArea {

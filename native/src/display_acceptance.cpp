@@ -98,7 +98,7 @@ void runDisplayAcceptance(QGuiApplication &app, QQuickWindow &window, ReplayCont
             replay.sceneLayers() == state->layers && replay.cloudViews() == state->views;
         state->valid &= state->hidden.save(QDir(directory).filePath("hidden.png")) &&
             state->enabled.save(QDir(directory).filePath("enabled.png")) && state->restored.save(QDir(directory).filePath("restored.png"));
-        replay.saveProjectAs(QUrl::fromLocalFile(QDir(directory).filePath("display-state.slamfpv")));
+        replay.saveProjectAs(QUrl::fromLocalFile(QDir(directory).filePath("display-state.uavstudio")));
         replay.exportRviz(QUrl::fromLocalFile(QDir(directory).filePath("display-restored.rviz")));
         const QJsonObject report{{"passed", state->valid}, {"real_bag", !replay.demo()},
             {"renderer", window.rendererInterface()->graphicsApi() == QSGRendererInterface::OpenGL ? "OpenGL" : "Other"},

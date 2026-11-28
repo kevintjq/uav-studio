@@ -1,0 +1,45 @@
+Visualization Manager:
+  Global Options:
+    Fixed Frame: map
+    Background Color: 18; 22; 31
+  Displays:
+    - Class: rviz/Grid
+      Name: Ground Grid
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 30
+      Color: 98; 111; 133
+      Alpha: 0.25
+    - Class: rviz/PointCloud2
+      Name: Synthetic Courtyard
+      Enabled: true
+      Topic: /demo/cloud
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: AxisColor
+      Axis: Z
+      Alpha: 1
+    - Class: rviz/Path
+      Name: Synthetic Flight Path
+      Enabled: true
+      Topic: /demo/path
+      Color: 39; 210; 214
+      Line Style: Lines
+      Line Width: 0.06
+      Alpha: 1
+    - Class: rviz/Odometry
+      Name: Synthetic Drone Pose
+      Enabled: true
+      Topic: /demo/odometry
+      Color: 255; 165; 65
+      Keep: 20
+    - Class: rviz/TF
+      Name: Demo TF
+      Enabled: true
+  Views:
+    Current:
+      Class: rviz/Orbit
+      Distance: 36
+      Pitch: 0.55
+      Yaw: 0.7
+      Target Frame: map

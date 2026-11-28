@@ -27,6 +27,24 @@ int main(int argc, char **argv)
     }
     QTemporaryDir dir;
     try {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+        app.setOrganizationName("UAVStudioAppearanceFixture");
+        app.setApplicationName("UAVStudioAppearanceFixture");
+        {
+            QSettings retired("Planner Replay", "Planner Replay Native");
+            retired.setValue("appearance/mode", int(AppearanceManager::Dark));
+            retired.setValue("retired/preference", true); retired.sync();
+        }
+        {
+            AppearanceManager fresh;
+            QSettings current;
+            expect(fresh.mode() == AppearanceManager::System && !current.contains("retired/preference"),
+                   "Fresh UAV Studio settings must not import a retired application's preferences");
+            fresh.setMode(AppearanceManager::Light);
+            AppearanceManager reopened;
+            expect(reopened.mode() == AppearanceManager::Light, "Current UAV Studio preferences must still restore");
+        }
         const auto path = dir.filePath("settings.ini");
         AppearanceManager manager(nullptr, path);
         expect(manager.mode() == AppearanceManager::System, "Default must follow system");

@@ -66,8 +66,14 @@ void updateCameraOptions(QJsonObject &view, const QVariantMap &settings)
 
 void validateRoot(const QJsonObject &root)
 {
+    for (const auto &key : {"format", "schema", "$schema", "magic", "application", "product", "project_format"}) {
+        auto identity = root.value(key).toString().toLower();
+        identity.remove(' '); identity.remove('-'); identity.remove('_'); identity.remove('.');
+        if (identity.contains("slamfpv") || identity.contains("plannerreplay"))
+            fail(QStringLiteral("此文件不是 UAV Studio 项目。 / This file is not a UAV Studio project."));
+    }
     if (root.value("version").toDouble() != 1.)
-        fail(QStringLiteral("不支持此 .slamfpv 项目版本。"));
+        fail(QStringLiteral("不支持此 .uavstudio 项目版本。"));
     const auto source = root.value("source").toString();
     const auto bag = root.value("bag");
     if ((source != "bag" && source != "demo" && source != "none") ||
@@ -91,6 +97,12 @@ void validateRoot(const QJsonObject &root)
     if (!backend.isUndefined() && (!backend.isString() ||
         (backend.toString() != "independent" && backend.toString() != "native-rviz")))
         fail(QStringLiteral("项目渲染后端须为 independent 或 native-rviz。"));
+}
+
+void requireProjectExtension(const QString &path)
+{
+    if (QFileInfo(path).suffix().compare(QStringLiteral("uavstudio"), Qt::CaseInsensitive) != 0)
+        fail(QStringLiteral("项目文件须使用 .uavstudio 扩展名。 / Project files must use the .uavstudio extension."));
 }
 
 void writeManifest(const QString &path, const QJsonObject &root)
@@ -195,7 +207,9 @@ ProjectDocument::ProjectDocument(QString path, QJsonObject root)
 
 ProjectDocument ProjectDocument::load(const QString &manifest)
 {
+    requireProjectExtension(manifest);
     const auto path = absolutePath(manifest);
+    requireProjectExtension(path);
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         fail(QStringLiteral("无法读取项目 %1：%2").arg(path, file.errorString()));
@@ -1188,7 +1202,9 @@ void ProjectDocument::replaceSource(const QString &id,const QString &file)
 
 ProjectDocument ProjectDocument::saveAs(const QString &manifest) const
 {
+    requireProjectExtension(manifest);
     const auto target = absolutePath(manifest);
+    requireProjectExtension(target);
     if (media().contains(target,
 #ifdef Q_OS_WIN
                          Qt::CaseInsensitive
@@ -1200,7 +1216,7 @@ ProjectDocument ProjectDocument::saveAs(const QString &manifest) const
     const auto directory = QFileInfo(target).absolutePath();
     auto root = remapMedia([&directory](const QString &path) { return referenceFrom(directory, path); });
     if (!isPortable() || QFileInfo(path_).absolutePath() != directory ||
-        QFileInfo(target).fileName() != QStringLiteral("project.slamfpv"))
+        QFileInfo(target).fileName() != QStringLiteral("project.uavstudio"))
         root.remove("portable");
     ProjectDocument saved(target, root);
     writeManifest(target, root);
@@ -1214,7 +1230,7 @@ QString ProjectDocument::exportFolder(const QString &folder, const std::function
     if (parentPath.isEmpty() || target.fileName().isEmpty() || target.exists() || target.isSymLink())
         fail(QStringLiteral("请为打包项目选择一个尚不存在的文件夹。"));
     QDir parent(parentPath);
-    QTemporaryDir stage(parent.filePath(".planner-replay-XXXXXX"));
+    QTemporaryDir stage(parent.filePath(".uavstudio-XXXXXX"));
     if (!stage.isValid())
         fail(QStringLiteral("无法在目标位置创建项目临时目录。"));
     QDir root(stage.path());
@@ -1235,12 +1251,12 @@ QString ProjectDocument::exportFolder(const QString &folder, const std::function
         return relative;
     });
     project.insert("portable", true);
-    writeManifest(root.filePath("project.slamfpv"), project);
+    writeManifest(root.filePath("project.uavstudio"), project);
     if (cancel && cancel())
         fail(QStringLiteral("已取消项目打包。"));
     if (!parent.rename(QFileInfo(stage.path()).fileName(), target.fileName()))
         fail(QStringLiteral("无法发布项目文件夹：%1").arg(folder));
     stage.setAutoRemove(false);
-    return parent.filePath(target.fileName() + "/project.slamfpv");
+    return parent.filePath(target.fileName() + "/project.uavstudio");
 }
 }

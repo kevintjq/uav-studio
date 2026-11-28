@@ -49,11 +49,8 @@ try {
         $text = [IO.File]::ReadAllText($workflow.FullName)
         Check (@(Get-ReleaseWriteViolations $text).Count -eq 0) "workflow remains artifact-only/read-only: $($workflow.Name)"
     }
-    foreach ($name in @('native-windows.yml','studio-windows.yml')) {
-        $text = [IO.File]::ReadAllText((Join-Path $repository ('.github/workflows/' + $name)))
-        Check ($text.Contains('actions/upload-artifact@')) "preserves the installer artifact in $name"
-    }
     $native = [IO.File]::ReadAllText((Join-Path $repository '.github/workflows/native-windows.yml'))
+    Check ($native.Contains('actions/upload-artifact@')) 'preserves the installer artifact in native-windows.yml'
     Check ($native -match 'test-release-gates\.ps1\r?\n\s*if \(!\$\?\)') 'native CI executes the release policy regression and fails closed'
     Check (@([regex]::Matches($native, "- '\.github/workflows/\*\*'")).Count -eq 2) 'both push and pull request checks cover every workflow edit'
     $report.success = $true

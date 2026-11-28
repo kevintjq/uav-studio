@@ -513,7 +513,11 @@ int main(int argc, char **argv)
         const QFileInfo source(demo ? QString() : args[2]);
         const auto destination = QUrl::fromLocalFile(QFileInfo(args[3]).absoluteFilePath());
         const bool still = QFileInfo(destination.toLocalFile()).suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) == 0;
-        const bool project = QStringList{"uavstudio", "slamfpv"}.contains(source.suffix().toLower());
+        const bool project = source.suffix().compare(QStringLiteral("uavstudio"), Qt::CaseInsensitive) == 0;
+        if (!demo && !project && source.suffix().compare(QStringLiteral("bag"), Qt::CaseInsensitive) != 0) {
+            QTextStream(stderr) << "Expected a .uavstudio project or ROS1 .bag recording." << Qt::endl;
+            return 2;
+        }
         const auto completed = [&app](bool success, const QString &message) {
             QTextStream stream(success ? stdout : stderr);
             stream << message << Qt::endl;
@@ -590,7 +594,7 @@ int main(int argc, char **argv)
                     return;
                 }
                 const auto project = replay::ProjectDocument::create(QStringLiteral("demo"))
-                                         .saveAs(scratch.filePath(QStringLiteral("smoke.slamfpv")));
+                                         .saveAs(scratch.filePath(QStringLiteral("smoke.uavstudio")));
                 replay.openProject(QUrl::fromLocalFile(project.path()));
                 if (replay.duration() <= 0. || replay.projectPath() != project.path()) {
                     app.exit(1);
@@ -630,7 +634,7 @@ int main(int argc, char **argv)
                 const auto cloudId = replay.cloudViews().first().toMap().value("id").toString();
                 replay.setCloudView(cloudId, {{"x", .25}, {"width", .5}});
                 replay.addLayerMotion(QStringLiteral("view"), cloudId, 0., .4, 1., .5, .5, 1.);
-                const auto sceneUrl = QUrl::fromLocalFile(scratch.filePath(QStringLiteral("scene.slamfpv")));
+                const auto sceneUrl = QUrl::fromLocalFile(scratch.filePath(QStringLiteral("scene.uavstudio")));
                 replay.saveProjectAs(sceneUrl);
                 replay.openProject(sceneUrl);
                 const auto view = replay.cloudViews().value(0).toMap();
@@ -701,7 +705,7 @@ int main(int argc, char **argv)
                 replay.seek(1.);
                 replay.setLayoutCue(QStringLiteral("cloud"), 0, 0.);
                 replay.removeLayoutCue(1.);
-                const auto editedUrl = QUrl::fromLocalFile(scratch.filePath(QStringLiteral("edited.slamfpv")));
+                const auto editedUrl = QUrl::fromLocalFile(scratch.filePath(QStringLiteral("edited.uavstudio")));
                 replay.saveProjectAs(editedUrl);
                 replay.openProject(editedUrl);
                 if (preview(0, 1.6) >= 0. || preview(0, .5) < 0. || replay.canUndo() ||
@@ -760,12 +764,16 @@ int main(int argc, char **argv)
         const auto path = QFileInfo(app.arguments().at(1)).absoluteFilePath();
         const auto url = QUrl::fromLocalFile(path);
         const auto extension = QFileInfo(path).suffix().toLower();
-        if (extension == QStringLiteral("slamfpv") || extension == QStringLiteral("uavstudio"))
+        if (extension == QStringLiteral("uavstudio"))
             replay.openProject(url);
         else if (extension == QStringLiteral("rviz") || extension == QStringLiteral("yaml") || extension == QStringLiteral("yml"))
             replay.openRviz(url);
-        else
+        else if (extension == QStringLiteral("bag"))
             replay.openBag(url);
+        else {
+            QTextStream(stderr) << "Unsupported file. Open a .uavstudio project, ROS1 .bag, or .rviz configuration." << Qt::endl;
+            return 2;
+        }
     }
     return app.exec();
 }

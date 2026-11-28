@@ -56,8 +56,8 @@ function RunInstaller([string]$shortcut, [string]$destination = $install, [int]$
 }
 
 try {
-    $manifest = Write-WindowsInstallManifest $fixture.FullName $productId '0.1.1' $product
-    $arguments = @('/WX', "/DAPP_DIR=$($fixture.FullName)", "/DSETUP_FILE=$setup", '/DVERSION=0.1.1',
+    $manifest = Write-WindowsInstallManifest $fixture.FullName $productId $metadata.version $product
+    $arguments = @('/WX', "/DAPP_DIR=$($fixture.FullName)", "/DSETUP_FILE=$setup", "/DVERSION=$($metadata.version)",
         "/DPRODUCT=$product", "/DPRODUCT_ID=$productId", "/DAPP_EXE=$($metadata.executable_name).exe", "/DASSOCIATION_ROOT=$associationRoot",
         "/DINSTALL_MANIFEST_SHA256=$($manifest.sha256)", "/DAUTHOR=$($metadata.author)", "/DPROJECT_URL=$($metadata.github_url)", "/DCONTACT_EMAIL=$($metadata.email)",
         "/DSTARTMENU_DIRECTORY=$start", "/DDESKTOP_DIRECTORY=$desktop", (Join-Path $repository 'native/installer/windows.nsi'))
@@ -69,6 +69,11 @@ try {
     # The test namespace never registers an actual Windows file association.
     New-Item -Path "$registryRoot\.slamfpv" -Force | Out-Null
     Set-Item -LiteralPath "$registryRoot\.slamfpv" -Value 'ExistingProjectOwner'
+    New-Item -Path "$registryRoot\.slamfpv\OpenWithProgids" -Force | Out-Null
+    New-ItemProperty -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids" -Name $projectId -Value '' -PropertyType String | Out-Null
+    New-ItemProperty -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids" -Name 'OtherProjectOwner' -Value '' -PropertyType String | Out-Null
+    New-Item -Path "$registryRoot\Applications\$($metadata.executable_name).exe\SupportedTypes" -Force | Out-Null
+    New-ItemProperty -LiteralPath "$registryRoot\Applications\$($metadata.executable_name).exe\SupportedTypes" -Name '.slamfpv' -Value '' -PropertyType String | Out-Null
     RunInstaller '1'
     $exe = Join-Path $install 'app/uav-studio.exe'
     Check (Test-Path -LiteralPath $exe) 'installed executable exists'
@@ -78,7 +83,9 @@ try {
         $registration.URLInfoAbout -ceq $metadata.github_url) 'installer author, contact and project URL derive from central metadata'
     Check ((ReadDefault "$registryRoot\.uavstudio") -eq $projectId) 'new project extension gets the new ProgID when unclaimed'
     Check ((ReadDefault "$registryRoot\.slamfpv") -eq 'ExistingProjectOwner') 'legacy project default remains owned by the existing application'
-    Check ((Get-Item -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids").GetValueNames() -contains $projectId) 'legacy project offers UAV Studio through Open With'
+    Check ((Get-Item -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids").GetValueNames() -notcontains $projectId) 'installation removes its retired project Open With entry'
+    Check ((Get-Item -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids").GetValueNames() -contains 'OtherProjectOwner') 'retired extension cleanup preserves other applications Open With entries'
+    Check ((Get-Item -LiteralPath "$registryRoot\Applications\$($metadata.executable_name).exe\SupportedTypes").GetValueNames() -notcontains '.slamfpv') 'application SupportedTypes advertises no retired project format'
     $expectedCommand = '"' + $exe.Replace('/', '\') + '" "%1"'
     Check ((ReadDefault "$registryRoot\$projectId\shell\open\command") -eq $expectedCommand) 'file-open command quotes executable and project argument'
     Check ((ReadDefault "$registryRoot\$projectId\DefaultIcon") -eq ('"' + $exe.Replace('/', '\') + '",0')) 'project icon points to the branded executable'
@@ -110,12 +117,19 @@ try {
     } | Sort-Object { $_.path })
     $beforeCommand = ReadDefault "$registryRoot\$projectId\shell\open\command"
     $beforeRegistration = Get-ItemProperty -LiteralPath $uninstallRoot | Select-Object DisplayName,DisplayVersion,Publisher,Contact,URLInfoAbout,InstallId,InstallLocation,UninstallString | ConvertTo-Json -Compress
+    # Emulate an earlier UAV Studio install that still owned the retired format.
+    Set-Item -LiteralPath "$registryRoot\.slamfpv" -Value $projectId
+    New-ItemProperty -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids" -Name $projectId -Value '' -PropertyType String -Force | Out-Null
+    New-ItemProperty -LiteralPath "$registryRoot\Applications\$($metadata.executable_name).exe\SupportedTypes" -Name '.slamfpv' -Value '' -PropertyType String -Force | Out-Null
     RunInstaller '0' $install
     $transaction = Get-Content -LiteralPath (Join-Path $install 'last-install-transaction.json') -Raw | ConvertFrom-Json
     $afterFiles = @(Get-ChildItem -LiteralPath $transaction.backup -File -Recurse | ForEach-Object {
         [ordered]@{path=[IO.Path]::GetRelativePath($transaction.backup, $_.FullName); sha256=(Get-FileHash -LiteralPath $_.FullName).Hash}
     } | Sort-Object { $_.path })
     Check (($beforeFiles | ConvertTo-Json -Compress) -eq ($afterFiles | ConvertTo-Json -Compress)) 'trusted same-path upgrade preserves every old payload, obsolete backend and extra user file byte-for-byte in backup'
+    Check ($null -eq (ReadDefault "$registryRoot\.slamfpv") -and
+        (Get-Item -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids").GetValueNames() -notcontains $projectId) 'same-path upgrade removes its retired extension default and Open With registration'
+    Check ((Get-Item -LiteralPath "$registryRoot\Applications\$($metadata.executable_name).exe\SupportedTypes").GetValueNames() -notcontains '.slamfpv') 'same-path upgrade removes the retired SupportedTypes value'
     Check ((ReadDefault "$registryRoot\$projectId\shell\open\command") -eq $beforeCommand -and
         (Get-ItemProperty -LiteralPath $uninstallRoot | Select-Object DisplayName,DisplayVersion,Publisher,Contact,URLInfoAbout,InstallId,InstallLocation,UninstallString | ConvertTo-Json -Compress) -eq $beforeRegistration) 'same-path upgrade retains the correct associations and uninstall registration'
     Check (!(Test-Path -LiteralPath (Join-Path $desktop "$product.lnk"))) 'same-path desktop opt-out removes only the optional shortcut'
@@ -159,7 +173,8 @@ try {
     Check ($null -eq (ReadDefault "$registryRoot\.uavstudio")) 'uninstallation removes the owned extension default'
     Check (!(Test-Path -LiteralPath "$registryRoot\.uavstudio\OpenWithProgids") -or
         ((Get-Item -LiteralPath "$registryRoot\.uavstudio\OpenWithProgids").GetValueNames() -notcontains $projectId)) 'uninstallation removes its Open With entry'
-    Check ((ReadDefault "$registryRoot\.slamfpv") -eq 'ExistingProjectOwner') 'uninstallation preserves the legacy extension owner'
+    Check ($null -eq (ReadDefault "$registryRoot\.slamfpv") -and
+        (Get-Item -LiteralPath "$registryRoot\.slamfpv\OpenWithProgids").GetValueNames() -contains 'OtherProjectOwner') 'uninstallation preserves foreign Open With ownership without restoring retired project support'
     Check (!(Test-Path -LiteralPath $uninstallRoot)) 'uninstallation removes its own uninstall registration'
     Check (Test-Path -LiteralPath (Join-Path $transaction.backup 'app/user-notes.txt')) 'uninstalling separate destinations preserves the upgraded original backup and user extras'
     $report.success = $true

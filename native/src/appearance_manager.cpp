@@ -8,13 +8,6 @@ AppearanceManager::AppearanceManager(QObject *parent, const QString &settingsFil
 {
     settings_ = settingsFile.isEmpty() ? std::make_unique<QSettings>()
         : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
-    if (settingsFile.isEmpty() && !settings_->contains("appearance/mode")) {
-        // 品牌迁移只复制旧偏好，不删除旧配置，旧版本仍可回退运行。
-        QSettings legacy("Planner Replay", "Planner Replay Native");
-        for (const auto &key : legacy.allKeys())
-            if (!settings_->contains(key)) settings_->setValue(key, legacy.value(key));
-        settings_->sync();
-    }
     bool validMode = false;
     const auto mode = settings_->value("appearance/mode", int(System)).toInt(&validMode);
     if (validMode && mode >= Light && mode <= System)

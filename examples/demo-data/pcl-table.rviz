@@ -1,0 +1,21 @@
+Visualization Manager:
+  Global Options:
+    Fixed Frame: map
+    Background Color: 18; 22; 31
+  Displays:
+    - Class: rviz/PointCloud2
+      Name: Public PCL Table Scan
+      Enabled: true
+      Topic: /demo/cloud
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: AxisColor
+      Axis: Z
+      Alpha: 1
+  Views:
+    Current:
+      Class: rviz/Orbit
+      Distance: 3
+      Pitch: 0.5
+      Yaw: 0.8
+      Target Frame: map

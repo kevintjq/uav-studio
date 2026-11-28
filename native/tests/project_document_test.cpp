@@ -57,7 +57,7 @@ int main(int argc, char **argv)
         }
 
         expect(directory.mkdir("素材") && directory.mkdir("other") && directory.mkdir("relocated"), "fixture folders");
-        const auto manifest = directory.filePath("旧项目.slamfpv");
+        const auto manifest = directory.filePath("科研项目.uavstudio");
         const auto videoPath = directory.filePath("素材/fpv.mp4");
         write(videoPath, "fpv material");
         write(directory.filePath("other/fpv.mp4"), "second camera");
@@ -88,7 +88,29 @@ int main(int argc, char **argv)
         })json");
 
         auto project = replay::ProjectDocument::load(manifest);
-        expect(project.renderBackend() == "independent", "legacy project must default to the independent backend");
+        expect(project.renderBackend() == "independent", "a version 1 project without a backend must default to the independent backend");
+        for (const auto &suffix : {"slamfpv", "json"}) {
+            const auto unsupported = directory.filePath(QStringLiteral("unsupported.") + suffix);
+            const auto bytes = read(manifest); write(unsupported, bytes);
+            bool rejected = false;
+            try { replay::ProjectDocument::load(unsupported); } catch (const std::exception &) { rejected = true; }
+            expect(rejected, "non-UAV Studio extension must be rejected by the document loader");
+            rejected = false;
+            try { project.saveAs(unsupported); } catch (const std::exception &) { rejected = true; }
+            expect(rejected && read(unsupported) == bytes, "unsupported Save As must preserve the existing file");
+        }
+        for (const auto &identity : {"slamfpv.project", "Planner Replay Studio"}) {
+            for (const auto &key : {"format", "schema", "$schema", "magic", "application", "product", "project_format"}) {
+                auto root = project.json(); root[key] = identity;
+                const auto incompatible = directory.filePath("incompatible.uavstudio");
+                write(incompatible, QJsonDocument(root).toJson());
+                bool rejected = false;
+                try { replay::ProjectDocument::load(incompatible); } catch (const std::exception &) { rejected = true; }
+                expect(rejected, "renaming a branded incompatible manifest must not bypass project validation");
+            }
+        }
+        const auto uppercase = project.saveAs(directory.filePath("uppercase.UAVSTUDIO"));
+        expect(replay::ProjectDocument::load(uppercase.path()).source() == project.source(), "project extension matching must be case-insensitive");
         const auto beforeInvalidBackend = project.json();
         bool invalidBackend = false;
         try { project.setRenderBackend("missing/Backend"); } catch (const std::exception &) { invalidBackend = true; }
@@ -139,7 +161,7 @@ Visualization Manager:
                layout.skipped.contains("Grid"), "RViz image, custom, TF and unsupported displays");
         auto configured = project;
         configured.setTopicLayout(layout);
-        const auto imported = configured.saveAs(directory.filePath("relocated/rviz.slamfpv"));
+        const auto imported = configured.saveAs(directory.filePath("relocated/rviz.uavstudio"));
         const auto importedLayout = replay::ProjectDocument::load(imported.path()).topicLayout();
         expect(importedLayout.fixedFrame == "map" && importedLayout.displays[3].id == layout.displays[3].id &&
                importedLayout.displays[4].name == "Custom data", "RViz settings survive project round trip");
@@ -195,7 +217,7 @@ Visualization Manager:
                                   {"segments", QJsonArray{QJsonArray{2.5, 3.}, QJsonArray{4., 5.5}}}});
         edited.setVideoTiming(1, {{"segments", QJsonArray{}}});
         edited.addVideo(videoPath);
-        auto reloaded = replay::ProjectDocument::load(edited.saveAs(directory.filePath("relocated/edited.slamfpv")).path());
+        auto reloaded = replay::ProjectDocument::load(edited.saveAs(directory.filePath("relocated/edited.uavstudio")).path());
         const auto updated = reloaded.videos();
         expect(updated.size() == 4 && updated[3].path == videoPath && !updated[3].id.isEmpty(), "new video persisted");
         expect(std::abs(updated[0].timing.sourceSeconds(1.5) - 3.6) < 1e-9, "reversed anchor entry order");
@@ -215,6 +237,8 @@ Visualization Manager:
 
         const QString packedPath = project.exportFolder(directory.filePath("打包项目"));
         const auto packed = replay::ProjectDocument::load(packedPath);
+        expect(QFileInfo(packedPath).fileName() == "project.uavstudio" && packed.saveAs(packedPath).isPortable(),
+               "portable folder must use the current manifest name and preserve portability on Save");
         expect(packed.renderBackend() == "native-rviz", "portable project lost requested backend");
         expect(read(packed.trajectorySettings().value("path").toString()) == "fpv material", "portable trajectory video copied");
         expect(packed.isPortable() && packed.media().size() == 5, "portable project metadata");
@@ -224,7 +248,7 @@ Visualization Manager:
         expect(packedVideos[0].toObject().value("path") != packedVideos[1].toObject().value("path"), "distinct same-name media");
         expect(directory.rename("打包项目", "移动后") && directory.rename("素材", "原素材") && directory.rename("other", "archived"),
                "relocate portable folder and originals");
-        auto moved = replay::ProjectDocument::load(directory.filePath("移动后/project.slamfpv"));
+        auto moved = replay::ProjectDocument::load(directory.filePath("移动后/project.uavstudio"));
         expect(read(moved.bag()) == "recording" && read(moved.media()[3]) == "second camera", "relocated assets");
         refused = false;
         try { moved.exportFolder(directory.filePath("移动后")); } catch (const std::exception &) { refused = true; }
@@ -232,7 +256,7 @@ Visualization Manager:
         refused = false;
         try { moved.exportFolder(directory.filePath("cancelled"), [] { return true; }); }
         catch (const std::exception &) { refused = true; }
-        expect(refused && !directory.exists("cancelled") && directory.entryList({".planner-replay-*"}, QDir::Dirs | QDir::Hidden).isEmpty(),
+        expect(refused && !directory.exists("cancelled") && directory.entryList({".uavstudio-*"}, QDir::Dirs | QDir::Hidden).isEmpty(),
                "cancelled folder is not published and staging is cleaned");
         return 0;
     } catch (const std::exception &error) {

@@ -64,7 +64,7 @@ Window Geometry: {Width: 1440, Height: 900, QMainWindow State: preserved-state}
         const auto bomSource = QByteArray("\xef\xbb\xbf") + source; bom.write(bomSource); bom.close();
         expect(replay::serializeRviz(replay::readRviz(bom.fileName())) == bomSource, "UTF-8 BOM not preserved");
         auto project = replay::ProjectDocument::create("demo"); project.setTopicLayout(layout);
-        project = project.saveAs(directory.filePath("project.slamfpv"));
+        project = project.saveAs(directory.filePath("project.uavstudio"));
         auto restored = replay::ProjectDocument::load(project.path()).topicLayout();
         expect(restored.sourceYaml == layout.sourceYaml && restored.skipped == layout.skipped && restored.backgroundColor == layout.backgroundColor &&
             project.sceneBackground() == "#303030" && replay::serializeRviz(restored) == source,

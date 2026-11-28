@@ -50,7 +50,7 @@ int main(int argc, char **argv)
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("command", "inspect, export, bag, demo, listen, or rviz-roundtrip.");
-    parser.addPositionalArgument("source", "ROS1 bag or .slamfpv project.", "[source]");
+    parser.addPositionalArgument("source", "ROS1 bag or .uavstudio project.", "[source]");
     parser.process(app);
 
     const auto args = parser.positionalArguments();
@@ -67,7 +67,7 @@ int main(int argc, char **argv)
             QTemporaryDir scratch;
             if (!scratch.isValid()) throw std::runtime_error("Cannot create project round-trip staging directory.");
             auto document = replay::ProjectDocument::create("demo"); document.setTopicLayout(layout);
-            const auto stored = document.saveAs(scratch.filePath("roundtrip.slamfpv"));
+            const auto stored = document.saveAs(scratch.filePath("roundtrip.uavstudio"));
             const auto restored = replay::ProjectDocument::load(stored.path()).topicLayout();
             const auto bytes = replay::serializeRviz(restored);
             QSaveFile file(destination.absoluteFilePath());
@@ -94,6 +94,10 @@ int main(int argc, char **argv)
             return 2;
         }
         QString source = demo ? QStringLiteral(":demo:") : QFileInfo(args.value(1)).absoluteFilePath();
+        if (command == "export" && !QStringList{"uavstudio", "bag"}.contains(QFileInfo(source).suffix().toLower())) {
+            QTextStream(stderr) << "Expected a .uavstudio project or ROS1 .bag recording." << Qt::endl;
+            return 2;
+        }
         std::unique_ptr<QTemporaryDir> capture;
         double exportSeconds = seconds;
         if (live || command == "bag") {
@@ -133,7 +137,7 @@ int main(int argc, char **argv)
                 doc.setValue("max_gap", parser.value(gap));
                 doc.setValue("world", parser.value(world));
                 doc.setValue("body", parser.value(body));
-                source = doc.saveAs(capture->filePath("export.slamfpv")).path();
+                source = doc.saveAs(capture->filePath("export.uavstudio")).path();
             } catch (const std::exception &error) {
                 QTextStream(stderr) << QString::fromUtf8(error.what()) << Qt::endl;
                 return 1;

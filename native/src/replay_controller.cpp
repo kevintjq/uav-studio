@@ -878,7 +878,7 @@ void ReplayController::exportProjectFolder(const QUrl &parent)
     auto document = projectSnapshot();
     QString name = QFileInfo(document.path()).completeBaseName();
     if (name.isEmpty())
-        name = QFileInfo(path_).completeBaseName().isEmpty() ? QStringLiteral("Planner Replay")
+        name = QFileInfo(path_).completeBaseName().isEmpty() ? QStringLiteral("UAV Studio")
                                                             : QFileInfo(path_).completeBaseName();
     const QDir directory(parent.toLocalFile());
     QString destination = directory.filePath(name + QStringLiteral(" - project"));

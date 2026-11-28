@@ -29,8 +29,9 @@ bash run_host.sh --host "$PWD/build/uav-studio-rviz-host" --hidden
 ```
 
 Build sources are `CMakeLists.txt`, `main.cpp`, `bag_replay.h` and
-`bag_replay.cpp`. The Python `verify_*.py` files are developer acceptance tools
-and are not required to launch the application.
+`bag_replay.cpp`. Optional developer acceptance scripts live separately in
+`tools/rviz-validation/` at the repository root. They are not included in native
+build targets, installers or application runtime; see that directory's README.
 
 The JSON interface exposes actual installed plugins and native properties.
 Header-time indexing and full-history paused seek have explicit time policies,

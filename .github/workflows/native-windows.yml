@@ -38,7 +38,7 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           arch: win64_msvc2022_64
-          modules: qtmultimedia qtsvg qtimageformats
+          modules: qtmultimedia qtimageformats
           cache: true
       - name: Install native dependencies
         shell: pwsh
@@ -49,13 +49,13 @@ jobs:
         id: opencv-cache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/planner-opencv
-          key: opencv-4.10.0-win-x64-msvc-tracking-videoio-v1
+          path: ${{ runner.temp }}/uav-studio-opencv
+          key: uav-studio-opencv-4.10.0-win-x64-msvc-tracking-videoio-v1
       - name: Build OpenCV tracking and video I/O
         if: steps.opencv-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          $target = Join-Path $env:RUNNER_TEMP 'planner-opencv'
+          $target = Join-Path $env:RUNNER_TEMP 'uav-studio-opencv'
           git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git opencv-source
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv_contrib.git opencv-contrib
@@ -87,7 +87,7 @@ jobs:
       - name: Build and test
         shell: pwsh
         run: |
-          $opencv = Join-Path $env:RUNNER_TEMP 'planner-opencv'
+          $opencv = Join-Path $env:RUNNER_TEMP 'uav-studio-opencv'
           $opencvBins = Get-ChildItem $opencv -Recurse -File -Filter 'opencv*.dll' | Select-Object -ExpandProperty DirectoryName -Unique
           if (!$opencvBins) { throw 'OpenCV shared libraries were not found.' }
           $env:PATH = ($opencvBins -join ';') + ';' + $env:PATH
@@ -131,7 +131,7 @@ jobs:
           $displayVersion = "$version-development.$($env:GITHUB_SHA.Substring(0, 12))"
           cmake --install build-native --config Release --prefix dist/uav-studio
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./native/installer/package.ps1 -AppDirectory dist/uav-studio -SetupFile dist/uav-studio-Setup.exe -Version $version -DisplayVersion $displayVersion -QtVersion $env:QT_VERSION -OpenCvDirectory (Join-Path $env:RUNNER_TEMP 'planner-opencv')
+          ./native/installer/package.ps1 -AppDirectory dist/uav-studio -SetupFile dist/uav-studio-Setup.exe -Version $version -DisplayVersion $displayVersion -QtVersion $env:QT_VERSION -OpenCvDirectory (Join-Path $env:RUNNER_TEMP 'uav-studio-opencv')
           $backend = Get-Content dist/uav-studio/native-rviz-backend.json -Raw | ConvertFrom-Json
           $runtime = Get-Content dist/uav-studio/windows-runtime.json -Raw | ConvertFrom-Json
           if ($backend.included -or $backend.package_profile -ne 'Standalone' -or $runtime.profile -ne 'Standalone' -or (Test-Path dist/uav-studio/rviz_host)) {
@@ -143,7 +143,7 @@ jobs:
         shell: pwsh
         run: |
           $setup = (Resolve-Path dist/uav-studio-Setup.exe).Path
-          $target = Join-Path $env:RUNNER_TEMP 'PlannerReplayInstallerSmoke'
+          $target = Join-Path $env:RUNNER_TEMP 'UAVStudioInstallerSmoke'
           $install = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)." }
           $exe = Join-Path $target 'app/uav-studio.exe'
@@ -165,7 +165,7 @@ jobs:
           . ./native/installer/native-rviz-host.ps1
           $payloadAudit = Assert-WindowsRuntimePayload (Join-Path $target 'app')
           $payloadAudit | ConvertTo-Json -Depth 5 | Set-Content dist/standalone-payload-audit.json
-          $fixture = Join-Path $env:RUNNER_TEMP 'planner-replay-video-smoke.mp4'
+          $fixture = Join-Path $env:RUNNER_TEMP 'uav-studio-video-smoke.mp4'
           $ffmpeg = Join-Path $target 'app/ffmpeg.exe'
           & $ffmpeg -v error -y -f lavfi -i 'testsrc2=size=1920x1080:rate=60:duration=3' -c:v libx264 -preset veryfast -g 180 -bf 2 -pix_fmt yuv420p $fixture
           if ($LASTEXITCODE -ne 0) { throw 'Could not generate the video smoke fixture.' }

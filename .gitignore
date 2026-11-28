@@ -1,13 +1,11 @@
-__pycache__/
-*.py[cod]
-.pytest_cache/
-*.egg-info/
-.venv/
 build/
 dist/
 *.bag
 *.bag.active
 captures/
+
+# Optional developer-only RViz validation cache.
+/tools/rviz-validation/__pycache__/
 
 # Rendered clips and imported footage are local media.
 *.[mM][pP]4
@@ -38,9 +36,3 @@ CMakeUserPresets.json
 /Testing/
 /CMakeFiles/
 /CMakeCache.txt
-
-# In-place C++ extension builds.
-src/planner_replay/_cloud*.so
-src/planner_replay/_cloud*.pyd
-src/planner_replay/_ghost_mask*.so
-src/planner_replay/_ghost_mask*.pyd

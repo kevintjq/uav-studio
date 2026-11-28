@@ -180,6 +180,10 @@ Section "$(MainSection)" SecMain
     CreateDirectory "${STARTMENU_DIRECTORY}"
     CreateShortcut "${STARTMENU_DIRECTORY}\${PRODUCT}.lnk" "$INSTDIR\app\${APP_EXE}" "" "$INSTDIR\app\${APP_EXE}" 0 SW_SHOWNORMAL "" "UAV Studio — All-in-One Robotics Research Studio"
     IfErrors InstallFailed
+    ; Retire only this product's previous association after a successful commit.
+    ; Other applications' defaults and Open With entries remain untouched.
+    !insertmacro UnregisterProjectExtension ".slamfpv"
+    DeleteRegValue HKCU "${ASSOCIATION_ROOT}\Applications\${APP_EXE}\SupportedTypes" ".slamfpv"
     ClearErrors
     WriteRegStr HKCU "${ASSOCIATION_ROOT}\${PROJECT_PROGID}" "" "UAV Studio Project"
     WriteRegStr HKCU "${ASSOCIATION_ROOT}\${PROJECT_PROGID}\DefaultIcon" "" '$\"$INSTDIR\app\${APP_EXE}$\",0'
@@ -187,10 +191,8 @@ Section "$(MainSection)" SecMain
     WriteRegStr HKCU "${ASSOCIATION_ROOT}\Applications\${APP_EXE}" "FriendlyAppName" "UAV Studio"
     WriteRegStr HKCU "${ASSOCIATION_ROOT}\Applications\${APP_EXE}\shell\open\command" "" '$\"$INSTDIR\app\${APP_EXE}$\" $\"%1$\"'
     WriteRegStr HKCU "${ASSOCIATION_ROOT}\Applications\${APP_EXE}\SupportedTypes" ".uavstudio" ""
-    WriteRegStr HKCU "${ASSOCIATION_ROOT}\Applications\${APP_EXE}\SupportedTypes" ".slamfpv" ""
     IfErrors InstallFailed
     !insertmacro RegisterProjectExtension ".uavstudio"
-    !insertmacro RegisterProjectExtension ".slamfpv"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${DISPLAY_VERSION}"
