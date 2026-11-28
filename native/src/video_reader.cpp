@@ -223,6 +223,35 @@ bool VideoReader::select(double time, const std::function<bool()> &cancel)
     if (!std::isfinite(time) || time < 0. || time >= double(std::numeric_limits<qint64>::max()) / 1.e9) return false;
     return selectNanoseconds(qint64(std::llround(time * 1.e9)), cancel);
 }
+bool VideoReader::step(int direction, const std::function<bool()> &cancel)
+{
+    if (!direction || impl_->isCancelled() || (cancel && cancel())) return false;
+    auto &s = *impl_;
+    s.requestCancelled = cancel;
+    struct Clear { Impl &s; ~Clear() { s.requestCancelled = {}; } } clear{s};
+    if (direction > 0) return advance();
+    if (frame.empty() || pts_ <= s.origin) return false;
+
+    // Seek before the current PTS in the source's own integer tick domain.
+    // Decode from a keyframe, retaining the actual predecessor; FPS and
+    // rounded nanoseconds cannot identify adjacent VFR presentation frames.
+    const auto current = pts_;
+    if (!s.seek(current - 1) && !s.seek(s.origin)) return false;
+    next_.reset();
+    std::optional<Frame> previous;
+    while (!s.isCancelled()) {
+        auto decoded = decode();
+        if (!decoded) break;
+        if (decoded->pts >= current) {
+            next_ = std::move(decoded);
+            break;
+        }
+        previous = std::move(decoded);
+    }
+    if (s.isCancelled() || !previous) return false;
+    use(std::move(*previous));
+    return true;
+}
 bool VideoReader::selectNanoseconds(qint64 time, const std::function<bool()> &cancel)
 {
     if (time < 0 || impl_->isCancelled() || (cancel && cancel())) return false;

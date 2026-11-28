@@ -17,6 +17,7 @@ ApplicationWindow {
     property alias workspaceIndex: workspace.currentIndex
     property int selectedVideo: 0
     property int sidebarIndex: 0
+    property bool visualSynchronization: true
     property url nativeStartupConfig: ""
     // Standalone editing is always available. An optional native runtime is
     // detected asynchronously and can be selected without managing a process.
@@ -437,10 +438,21 @@ ApplicationWindow {
     }
 
     TrajectoryPane { anchors.fill: parent; anchors.margins: 16; visible: workspace.currentIndex === 3; editor: trajectory }
+    SynchronizationPane {
+        anchors.fill: parent; anchors.margins: 16
+        visible: workspace.currentIndex === 1 && window.visualSynchronization
+        enabled: !window.exportBusy
+        controller: replay; nativeClient: nativeRviz
+        nativeCoordinator: canvas.nativeViewCoordinator
+        nativeEnabled: window.nativeBackendActive
+        onImportBagRequested: bagDialog.open()
+        onImportVideoRequested: videoDialog.open()
+        onDataBrowserRequested: window.visualSynchronization = false
+    }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 16; spacing: 12
         enabled: !window.exportBusy
-        visible: workspace.currentIndex < 3
+        visible: workspace.currentIndex < 3 && (workspace.currentIndex !== 1 || !window.visualSynchronization)
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: 12
             Rectangle {
@@ -553,6 +565,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     PanelTitle { text: ["Viewport · 三维画布", "Synchronization · 同步预览", "Canvas · 视频画布"][workspace.currentIndex] ?? "" }
                     Item { Layout.fillWidth: true }
+                    StudioButton { visible: workspace.currentIndex === 1; text: "Visual Sync · 可视化对齐"; onClicked: window.visualSynchronization = true }
                     StudioButton { objectName: "layoutModeButton"; text: replay.canvas.layoutMode ? "Layout · 布局" : "Camera · 相机"; selected: replay.canvas.layoutMode; onClicked: replay.canvas.layoutMode = !replay.canvas.layoutMode; StudioToolTip { visible: parent.hovered; text: "V: Layout · 布局编辑 / C: Camera · 相机操作" } }
                     StudioCheckBox { text: "Snap"; checked: replay.canvas.snapping; onClicked: replay.canvas.snapping = checked }
                     StudioButton { text: "重置视角"; onClicked: canvas.resetCamera() }

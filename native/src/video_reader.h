@@ -21,6 +21,9 @@ public:
     bool advance();
     bool jump(int index);
     bool select(double time, const std::function<bool()> &cancel = {});
+    // Move by an actual adjacent presentation timestamp, including VFR sources.
+    // Returns false at either endpoint, retaining the current displayed frame.
+    bool step(int direction, const std::function<bool()> &cancel = {});
     int index() const { return index_; }
     // Ordinal is unknown (-1) after an unindexed seek; PTS remains authoritative.
     qint64 pts() const { return pts_; }

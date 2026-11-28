@@ -4,7 +4,7 @@
   "project_name": "UAVStudio",
   "executable_name": "uav-studio",
   "tagline": "All-in-One Robotics Research Studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "release_channel": "stable",
   "author": "kevin",
   "email": "jq.tong0610@gmail.com",

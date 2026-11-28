@@ -19,6 +19,12 @@ class ClipPreview : public QQuickPaintedItem {
     Q_PROPERTY(double duration READ duration NOTIFY durationChanged)
     Q_PROPERTY(double actualSeconds READ actualSeconds NOTIFY frameChanged)
     Q_PROPERTY(QString sourcePts READ sourcePts NOTIFY frameChanged)
+    Q_PROPERTY(int frameIndex READ frameIndex NOTIFY frameChanged)
+    Q_PROPERTY(QString originPts READ originPts NOTIFY frameChanged)
+    Q_PROPERTY(int timeBaseNumerator READ timeBaseNumerator NOTIFY frameChanged)
+    Q_PROPERTY(int timeBaseDenominator READ timeBaseDenominator NOTIFY frameChanged)
+    Q_PROPERTY(QString timestampNs READ timestampNs NOTIFY frameChanged)
+    Q_PROPERTY(QString timestampKind READ timestampKind NOTIFY frameChanged)
     Q_PROPERTY(QString error READ error NOTIFY frameChanged)
 public:
     explicit ClipPreview(QQuickItem *parent = nullptr);
@@ -37,18 +43,29 @@ public:
     double duration() const { return duration_; }
     double actualSeconds() const { return actual_; }
     QString sourcePts() const { return pts_; }
+    int frameIndex() const { return frameIndex_; }
+    QString originPts() const { return originPts_; }
+    int timeBaseNumerator() const { return timeBaseNumerator_; }
+    int timeBaseDenominator() const { return timeBaseDenominator_; }
+    QString timestampNs() const { return timestampNs_; }
+    QString timestampKind() const { return timestampKind_; }
     QString error() const { return error_; }
+    Q_INVOKABLE void stepFrame(int direction);
     void paint(QPainter *painter) override;
 signals:
     void sourceChanged();
     void durationChanged();
     void requestChanged();
     void frameChanged();
+    void frameStepped(double sourceSeconds);
 private:
     struct Decoder;
     struct Result {
         QImage image;
-        QString error, pts;
+        QString error, pts, originPts, timestampNs;
+        QString timestampKind = QStringLiteral("unknown");
+        int frameIndex = -1, timeBaseNumerator = 0, timeBaseDenominator = 0;
+        int stepDirection = 0;
         double duration = 0., actual = 0., requested = 0.;
         quint64 revision = 0;
         QUrl source;
@@ -61,6 +78,9 @@ private:
     quint64 revision_ = 0;
     QImage image_;
     QString error_, pts_;
+    int frameIndex_ = -1, timeBaseNumerator_ = 0, timeBaseDenominator_ = 0;
+    int pendingSteps_ = 0;
+    QString originPts_, timestampNs_, timestampKind_ = QStringLiteral("unknown");
     QTimer timer_;
     QFutureWatcher<Result> watcher_;
     std::shared_ptr<Decoder> decoder_;

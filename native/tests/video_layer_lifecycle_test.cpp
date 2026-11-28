@@ -59,6 +59,117 @@ void fixture(const QString &path)
     check(process.waitForStarted() && process.waitForFinished(10000) && process.exitCode() == 0,
         "Cannot generate decodable lifecycle video fixture");
 }
+
+void synchronizationWorkflow(const QString &source, const QTemporaryDir &directory)
+{
+    // These clocks are controlled test inputs, not a claim of experimental event matching.
+    const auto row = [](const QString &name, double ros, double video) {
+        return QVariantMap{{"name", name}, {"ros", ros}, {"video", video}};
+    };
+    const auto near = [](double first, double second) { return std::abs(first - second) < 1.e-9; };
+    const auto url = QUrl::fromLocalFile(source);
+    ReplayController sync;
+    sync.addVideo(url); sync.addVideo(url);
+    const auto firstId = idAt(sync, 0), secondId = idAt(sync, 1);
+    check(!firstId.isEmpty() && firstId != secondId, "Synchronization cameras need independent stable IDs");
+    const QVariantList single{row("Takeoff · 起飞", 7.2, 12.5)};
+    const auto beforePreview = sync.videoLayers();
+    const auto singleFit = sync.previewVideoSync(single);
+    check(singleFit.value("valid").toBool() && near(singleFit.value("intercept").toDouble(), 5.3) &&
+        near(singleFit.value("scale").toDouble(), 1.) && sync.videoLayers() == beforePreview,
+        "Fit preview must report +5.3 seconds without applying pending anchors");
+    check(sync.applyVideoSync(0, single) && near(sync.rawVideoSeconds(0, 10.), 15.3) &&
+        near(sync.rawVideoSeconds(1, 10.), 10.), "Applying one camera's anchor must not change another camera");
+    sync.undo();
+    check(near(sync.rawVideoSeconds(0, 10.), 10.), "Undo did not restore the original camera clock");
+    sync.redo();
+    check(near(sync.rawVideoSeconds(0, 10.), 15.3), "Redo did not restore the visual synchronization fit");
+    const QVariantList dual{row("Start", 0., .1), row("End", 3., 3.106)};
+    check(sync.applyVideoSync(0, dual) && near(sync.rawVideoSeconds(0, 1.5), 1.603),
+        "Two-anchor controller synchronization did not correct drift");
+    const QVariantList multi{row("Start", 0., .102), row("Turn · 转向", 1., 1.098), row("Land", 3., 3.104)};
+    check(sync.applyVideoSync(0, multi), "Cannot apply a valid multi-anchor fit");
+    const auto fitted = sync.videoLayers()[0].toMap();
+    const auto names = fitted.value("anchorRows").toList();
+    check(names.size() == 3 && names[1].toMap().value("name").toString() == "Turn · 转向" &&
+        near(fitted.value("rate").toDouble(), 1.001) && near(fitted.value("syncIntercept").toDouble(), .1) &&
+        near(fitted.value("syncRmse").toDouble(), std::sqrt(14. / 3.) * .001) &&
+        near(fitted.value("syncMaxResidual").toDouble(), .003) &&
+        near(sync.rawVideoSeconds(0, 1.5), 1.6015),
+        "Controller metadata lost named anchors or fitted drift/residuals");
+    const auto beforeInvalid = sync.videoLayers();
+    const QVariantList duplicate{row("One", 1., 1.), row("Duplicate", 1., 2.)};
+    check(!sync.previewVideoSync(duplicate).value("valid").toBool() &&
+        !sync.applyVideoSync(0, duplicate) && sync.videoLayers() == beforeInvalid,
+        "Invalid anchors must not modify live timing or camera metadata");
+    check(sync.applyVideoSync(1, QVariantList{row("Other camera", 0., .7)}),
+        "Cannot independently synchronize the second camera");
+    sync.shiftVideoSync(0, .001);
+    check(near(sync.rawVideoSeconds(0, 1.5), 1.6025) && near(sync.rawVideoSeconds(1, 1.5), 2.2),
+        "Fine tuning has the wrong sign or changes another camera");
+    sync.undo();
+    check(near(sync.rawVideoSeconds(0, 1.5), 1.6015) && near(sync.rawVideoSeconds(1, 1.5), 2.2),
+        "Undo fine tuning must retain the other camera's independent fit");
+    sync.redo();
+    check(near(sync.rawVideoSeconds(0, 1.5), 1.6025), "Redo fine tuning lost the fitted clock scale");
+
+    sync.setVideoTrim(0, ".5", "3.5", "-.101");
+    sync.seek(0.);
+    check(sync.videoSeconds(0) < 0. && near(sync.rawVideoSeconds(0, 0.), .101),
+        "Raw synchronization preview must be independent of editor trim visibility");
+    sync.splitVideo(0, 1.);
+    check(sync.videoClips()[0].timing.spans().size() == 2 && near(sync.rawVideoSeconds(0, 1.5), 1.6025),
+        "Splitting video must not rewrite the raw source time mapping");
+    sync.seek(1.5);
+    ClipPreview preview;
+    preview.setSource(url); preview.setSourceSeconds(sync.rawVideoSeconds(0, sync.position()));
+    wait([&] { return preview.ready() && !preview.busy(); });
+    replay::VideoReader reference(source);
+    check(reference.select(sync.rawVideoSeconds(0, 1.5)) &&
+        preview.sourcePts() == QString::number(reference.pts()) &&
+        near(preview.actualSeconds(), reference.seconds),
+        "Applied synchronization must select the exact shared-decoder PTS in real video bytes");
+
+    const QVariantMap settings{{"selectedVideoId", secondId}, {"linked", true}, {"timelineZoom", 4.},
+        {"timelineStart", -.2}, {"splitRatio", .45}};
+    sync.setSynchronizationSettings(settings);
+    sync.setVideoDuration(0, url, reference.duration());
+    advanceEvents(20);
+    check(sync.synchronizationSettings().value("selectedVideoId").toString() == secondId &&
+        near(sync.rawVideoSeconds(0, 1.5), 1.6025) &&
+        sync.videoLayers()[0].toMap().value("anchorRows").toList()[1].toMap().value("name").toString() == "Turn · 转向",
+        "Asynchronous duration discovery must retain anchors and workspace preferences");
+    const auto projectUrl = QUrl::fromLocalFile(directory.filePath("synchronized.uavstudio"));
+    sync.saveProjectAs(projectUrl);
+    ReplayController reloaded;
+    reloaded.openProject(projectUrl);
+    check(!reloaded.loading() && reloaded.videoLayers().size() == 2 &&
+        idAt(reloaded, 0) == firstId && idAt(reloaded, 1) == secondId &&
+        near(reloaded.rawVideoSeconds(0, 1.5), 1.6025) && near(reloaded.rawVideoSeconds(1, 1.5), 2.2) &&
+        reloaded.videoClips()[0].timing.spans().size() == 2,
+        "Saved project did not recover independent clock mappings and source clip ranges");
+    const auto restoredSettings = reloaded.synchronizationSettings();
+    for (auto it = settings.begin(); it != settings.end(); ++it)
+        check(restoredSettings.value(it.key()) == it.value(), "Synchronization workspace preferences were not restored");
+    check(reloaded.videoLayers()[0].toMap().value("anchorRows").toList()[1].toMap().value("name").toString() == "Turn · 转向",
+        "Project reopening lost bilingual synchronization anchor names");
+    reloaded.setVideoDuration(0, url, reference.duration());
+    advanceEvents(20);
+    check(near(reloaded.rawVideoSeconds(0, 1.5), 1.6025) &&
+        reloaded.synchronizationSettings().value("selectedVideoId").toString() == secondId,
+        "Metadata discovery after project reopening must preserve synchronization state");
+    reloaded.resetVideoSync(0);
+    check(near(reloaded.rawVideoSeconds(0, 1.5), 1.5) &&
+        reloaded.videoLayers()[0].toMap().value("anchorRows").toList().isEmpty() &&
+        near(reloaded.rawVideoSeconds(1, 1.5), 2.2),
+        "Reset synchronization must clear one mapping without affecting the other camera or trims");
+    reloaded.undo();
+    check(near(reloaded.rawVideoSeconds(0, 1.5), 1.6025) &&
+        reloaded.videoLayers()[0].toMap().value("anchorRows").toList().size() == 3,
+        "Undo reset must recover all synchronization anchors and fitted drift");
+    std::cout << "Controller synchronization: controlled single/dual/multi-anchor fits, invalid-edit protection, "
+                 "independent cameras, trim/split separation, exact decoded PTS, undo/redo and project recovery verified.\n";
+}
 }
 
 int main(int argc, char **argv)
@@ -81,6 +192,7 @@ int main(int argc, char **argv)
             "Reordering/updating a video reset its model identity");
 
         const auto source = directory.filePath("lifecycle.mp4"); fixture(source);
+        synchronizationWorkflow(source, directory);
         ReplayController controller;
         controller.addVideo(QUrl::fromLocalFile(source)); controller.addVideo(QUrl::fromLocalFile(source));
         const auto removedId = idAt(controller, 0), retainedId = idAt(controller, 1);

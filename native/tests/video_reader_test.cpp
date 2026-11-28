@@ -102,6 +102,24 @@ int main(int argc, char **argv)
         }
         require(!random.select(-1) && !random.select(100) && !random.select(0, [] { return true; }), "Invalid/cancelled requests must fail");
         require(random.jump(37) && random.index() == 37 && random.pts() == pts[37], "Explicit ordinal jump is inaccurate");
+        replay::VideoReader stepping(source);
+        require(stepping.selectNanoseconds(nanoseconds[29]), "Cannot locate VFR cadence transition");
+        for (int i : {30, 31, 32}) {
+            require(stepping.step(1) && stepping.pts() == pts[i], "Forward step must use the next VFR PTS");
+            matchesPixels(stepping, pixels, i, 128, 96);
+        }
+        for (int i : {31, 30, 29, 28}) {
+            require(stepping.step(-1) && stepping.pts() == pts[i], "Backward step must use the previous VFR PTS");
+            matchesPixels(stepping, pixels, i, 128, 96);
+        }
+        require(stepping.selectNanoseconds(0) && !stepping.step(-1) && stepping.pts() == pts.first(),
+            "Backward endpoint must preserve the first frame");
+        require(stepping.selectNanoseconds(nanoseconds.last()) && !stepping.step(1) && stepping.pts() == pts.last(),
+            "Forward endpoint must preserve the last frame");
+        require(!stepping.step(-1, [] { return true; }) && stepping.pts() == pts.last(),
+            "Cancelled stepping must preserve the current frame");
+        require(stepping.step(-1) && stepping.pts() == pts[pts.size() - 2],
+            "An EOF frame must still support a real backward PTS step");
         const auto rotated = directory.filePath("rotated.mp4");
         run(ffmpeg, {"-v", "error", "-y", "-display_rotation:v:0", "90", "-i", source, "-c", "copy", rotated});
         replay::VideoReader rotation(rotated);
@@ -162,7 +180,7 @@ int main(int argc, char **argv)
         bool rejected = false;
         try { replay::VideoReader noPts(missing); } catch (const std::runtime_error &) { rejected = true; }
         require(rejected, "Timestamp-free source must not silently fall back to FPS");
-        std::cout << "PTS/time_base, VFR, nonzero origin, random B-frame seeks/pixels, SAR/rotation, lifetime/request cancellation and missing PTS verified.\n";
+        std::cout << "PTS/time_base, VFR adjacent-frame stepping/endpoints, nonzero origin, random B-frame seeks/pixels, SAR/rotation, lifetime/request cancellation and missing PTS verified.\n";
     } catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
     return 0;
 }

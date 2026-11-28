@@ -1842,9 +1842,13 @@ void ReplayController::refreshVideoLayers()
 {
     clips_ = project_ ? project_->videos() : std::vector<replay::VideoClip>();
     QVariantList layers;
+    int clipIndex = 0;
     for (const auto &clip : clips_) {
         const auto &timing = clip.timing;
-        QVariantList anchors, crop, segments;
+        QVariantList anchors, anchorRows, crop, segments;
+        const auto syncFit = timing.syncFit();
+        const auto edit = project_->videoTiming(clipIndex++);
+        const auto anchorNames = edit.value("anchor_names").toArray();
         const double mediaDuration = videoDurations_.value(clip.path);
         int part = 0;
         for (const auto &[first, last] : timing.spans()) {
@@ -1860,8 +1864,16 @@ void ReplayController::refreshVideoLayers()
             }
             ++part;
         }
-        for (const auto &[replaySeconds, sourceSeconds] : timing.anchors)
+        int anchorIndex = 0;
+        for (const auto &[replaySeconds, sourceSeconds] : timing.anchors) {
             anchors.append(QVariant::fromValue(QVariantList{replaySeconds, sourceSeconds}));
+            anchorRows.append(QVariantMap{
+                {"name", anchorIndex < anchorNames.size() ? anchorNames[anchorIndex].toString()
+                    : QStringLiteral("Anchor %1").arg(anchorIndex + 1)},
+                {"ros", replaySeconds}, {"video", sourceSeconds},
+                {"residual", syncFit.residuals[size_t(anchorIndex)]}});
+            ++anchorIndex;
+        }
         for (double value : timing.crop)
             crop.append(value);
         layers.append(QVariantMap{
@@ -1873,6 +1885,12 @@ void ReplayController::refreshVideoLayers()
             {"trimIn", QString::number(timing.trimIn, 'g', 16)},
             {"trimOut", timing.trimOut ? QString::number(*timing.trimOut, 'g', 16) : QString()},
             {"rate", timing.rate()}, {"anchors", anchors}, {"crop", crop},
+            {"anchorRows", anchorRows}, {"syncIntercept", syncFit.intercept},
+            {"syncRmse", syncFit.rmse}, {"syncMaxResidual", syncFit.maxResidual},
+            {"sourceDuration", mediaDuration},
+            {"overlapBegin", std::max(0., timing.replaySeconds(0.))},
+            {"overlapEnd", mediaDuration > 0. ? std::min(duration(), timing.replaySeconds(mediaDuration)) : -1.},
+            {"syncMode", timing.anchors.empty() ? "manual" : timing.anchors.size() == 1 ? "offset" : "affine"},
             {"segments", segments}
         });
     }
@@ -1889,6 +1907,12 @@ double ReplayController::videoSeconds(int index) const
     const auto &timing = clips_[size_t(index)].timing;
     const double seconds = timing.sourceSeconds(position_);
     return seconds >= -1e-9 && timing.includes(seconds) ? std::max(0., seconds) : -1.;
+}
+
+double ReplayController::rawVideoSeconds(int index, double experimentSeconds) const
+{
+    return index < 0 || size_t(index) >= clips_.size() || !std::isfinite(experimentSeconds)
+        ? -1. : clips_[size_t(index)].timing.sourceSeconds(experimentSeconds);
 }
 
 void ReplayController::addVideo(const QUrl &url)
@@ -1971,7 +1995,95 @@ void ReplayController::setVideoAnchor(int index, int slot, const QString &second
 
 void ReplayController::clearVideoAnchors(int index)
 {
-    editVideo(index, {{"anchors", QJsonArray{}}});
+    editVideo(index, {{"anchors", QJsonArray{}}, {"anchor_names", QJsonArray{}}});
+}
+
+namespace {
+QJsonObject syncAnchorEdit(const QVariantList &rows)
+{
+    QJsonArray anchors, names;
+    for (const auto &value : rows) {
+        const auto row = value.toMap();
+        bool rosOk = false, videoOk = false;
+        const double ros = row.value("ros").toDouble(&rosOk);
+        const double video = row.value("video").toDouble(&videoOk);
+        if (!rosOk || !videoOk)
+            throw std::runtime_error("Invalid synchronization anchor time / 同步锚点时间无效");
+        anchors.append(QJsonArray{ros, video});
+        names.append(row.value("name").toString().left(256));
+    }
+    return {{"anchors", anchors}, {"anchor_names", names}};
+}
+}
+
+QVariantMap ReplayController::previewVideoSync(const QVariantList &anchors) const
+{
+    try {
+        const auto timing = replay::VideoTiming::fromJson(syncAnchorEdit(anchors));
+        const auto fit = timing.syncFit();
+        QVariantList residuals;
+        for (const double residual : fit.residuals) residuals.append(residual);
+        return {{"valid", true}, {"scale", fit.scale}, {"intercept", fit.intercept},
+            {"rmse", fit.rmse}, {"maxResidual", fit.maxResidual}, {"residuals", residuals}};
+    } catch (const std::exception &error) {
+        return {{"valid", false}, {"error", QString::fromUtf8(error.what())}};
+    }
+}
+
+bool ReplayController::applyVideoSync(int index, const QVariantList &anchors)
+{
+    if (loading_ || !project_ || index < 0 || size_t(index) >= clips_.size()) return false;
+    try {
+        auto changes = syncAnchorEdit(anchors);
+        auto edit = project_->videoTiming(index);
+        for (auto it = changes.begin(); it != changes.end(); ++it) edit.insert(it.key(), it.value());
+        const auto timing = replay::VideoTiming::fromJson(edit);
+        // Preserve the fitted intercept when removing the last anchor; old projects
+        // store the opposite sign in offset. Trims and clip segments stay independent.
+        changes.insert("offset", anchors.isEmpty() ? -clips_[size_t(index)].timing.syncFit().intercept
+                                                   : -timing.syncFit().intercept);
+        editVideo(index, changes);
+        return true;
+    } catch (const std::exception &error) {
+        status_ = QString::fromUtf8(error.what());
+        emit stateChanged();
+        return false;
+    }
+}
+
+void ReplayController::shiftVideoSync(int index, double sourceDelta)
+{
+    if (loading_ || !project_ || index < 0 || size_t(index) >= clips_.size() || !std::isfinite(sourceDelta)) return;
+    const auto &timing = clips_[size_t(index)].timing;
+    QJsonArray anchors;
+    for (const auto &[ros, video] : timing.anchors) anchors.append(QJsonArray{ros, video + sourceDelta});
+    editVideo(index, {{"anchors", anchors}, {"offset", -timing.syncFit().intercept - sourceDelta}});
+}
+
+void ReplayController::resetVideoSync(int index)
+{
+    editVideo(index, {{"anchors", QJsonArray{}}, {"anchor_names", QJsonArray{}}, {"offset", 0.}});
+}
+
+QVariantMap ReplayController::synchronizationSettings() const
+{
+    return project_ ? project_->composition().value("synchronization").toObject().toVariantMap() : QVariantMap{};
+}
+
+void ReplayController::setSynchronizationSettings(const QVariantMap &settings)
+{
+    if (loading_) return;
+    auto document = projectSnapshot();
+    auto composition = document.composition();
+    auto sync = composition.value("synchronization").toObject();
+    // Store only workspace state. These options never rewrite bag/header timestamps.
+    for (const auto &key : {"selectedVideoId", "linked", "timelineZoom", "timelineStart", "splitRatio"}) {
+        if (settings.contains(key)) sync.insert(key, QJsonValue::fromVariant(settings.value(key)));
+    }
+    sync.insert("masterClock", "experiment_relative");
+    composition.insert("synchronization", sync);
+    document.setComposition(composition);
+    project_ = std::move(document);
 }
 
 void ReplayController::setVideoDuration(int index, const QUrl &url, double seconds)

@@ -15,6 +15,8 @@
 <p align="center"><strong><a href="https://github.com/kevintjq/uav-studio/releases/latest">下载 Windows 正式版 →</a></strong></p>
 <p align="center"><a href="#overview">简介</a> · <a href="#features">功能</a> · <a href="#installation">下载安装</a> · <a href="#quick-start">快速开始</a> · <a href="#workspaces">四大工作区</a> · <a href="#gallery">运行截图</a> · <a href="#architecture">架构</a> · <a href="#roadmap">后续计划</a> · <a href="#contact">联系与更新</a></p>
 
+**[v1.1.0 — 时间同步专项](https://github.com/kevintjq/uav-studio/releases/tag/v1.1.0)。** ROS/视频独立预览、命名同步锚点及源 PTS 逐帧定位。[v1.0.0](https://github.com/kevintjq/uav-studio/releases/tag/v1.0.0) 继续保留用于回退。
+
 <a id="overview"></a>
 ## 简介
 
@@ -46,7 +48,7 @@ Windows 独立功能不要求 Python、ROS 或 WSL。可选原生 RViz 使用独
 
 1. **打开数据。** 载入 ROS1 `.bag` 或 `.uavstudio` 项目，选择实际点云、位姿/TF 与速度 Topic；有 `.rviz` 时直接导入。无数据场景也可编辑。
 2. **安排场景。** 设置 Display 属性和 TF 目标，选择相机并添加独立视角；在画布上放置视频、图片、文字与速度表。
-3. **对齐并剪辑。** 在录包和视频的同一事件设置一个时间锚点，两个锚点可校正线性漂移。裁剪、分割片段，调整图层并检查时间轴。
+3. **对齐并剪辑。** 在 v1.1.0 Synchronization 流程中，分别在 ROS 和视频预览定位同一事件，点击 **Add Anchor**，再用 **Apply Sync** 进入联动播放。一个锚点设置偏移，两个及以上估计线性时钟漂移并显示拟合误差；Video Editor 自动继承映射。裁剪、分割片段，调整图层并检查时间轴。
 4. **导出与保存。** 点击相机按钮或按 **Ctrl+Shift+E** 导出图片，也可导出视频。保存 `.uavstudio`，或将项目与引用素材一起打包。
 5. **制作拖影。** 在 Trajectory Studio 选择固定机位的短时间区间，框选无人机，检查 mask 并用 Keep/Erase 修边。调整采样、轨迹和端点后导出。
 
@@ -58,7 +60,7 @@ Windows 独立功能不要求 Python、ROS 或 WSL。可选原生 RViz 使用独
 | 工作区 | 主要用途 |
 | --- | --- |
 | **Visualization · 数据可视化** | ROS 回放、Display 属性、`.rviz`、TF 与多机位。 |
-| **Synchronization · 编辑与同步** | 素材与字段检查、实拍对齐、速度数据和时间核对。 |
+| **Synchronization · 编辑与同步** | 素材与字段检查、ROS/视频独立预览、命名锚点对齐与源 PTS 逐帧定位。 |
 | **Video Editor · 视频剪辑** | 自由画布、多视角与媒体合成、片段编辑、视频和单帧导出。 |
 | **Trajectory Studio · 轨迹图生成** | 无人机前景提取和修边、运动拖影及科研配图。 |
 
@@ -100,6 +102,7 @@ Video Editor 与 Trajectory Studio 共用画布、变换、选择、撤销和渲
 
 ### 科研与可视化
 
+- [x] v1.1.0：双预览时间同步、锚点拟合及源 PTS 逐帧定位；预览/导出与安全覆盖升级验证。
 - [ ] 使用真实 ground truth 的 APE/RPE/RMSE，明确对齐、单位与区间。
 - [ ] 多实验统计、高级曲线和轨迹对比。
 - [ ] 实拍 AR 融合、高级飞行走廊和更多 RViz 插件。
@@ -120,7 +123,7 @@ Video Editor 与 Trajectory Studio 共用画布、变换、选择、撤销和渲
 <!-- BEGIN PRODUCT METADATA -->
 开发者：**kevin** · [jq.tong0610@gmail.com](mailto:jq.tong0610@gmail.com)
 
-源码版本：**1.0.0** · [GitHub](https://github.com/kevintjq/uav-studio) · [问题反馈](https://github.com/kevintjq/uav-studio/issues/new/choose) · [发行与更新](https://github.com/kevintjq/uav-studio/releases) · [更新路线图](#roadmap)
+源码版本：**1.1.0** · [GitHub](https://github.com/kevintjq/uav-studio) · [问题反馈](https://github.com/kevintjq/uav-studio/issues/new/choose) · [发行与更新](https://github.com/kevintjq/uav-studio/releases) · [更新路线图](#roadmap)
 <!-- END PRODUCT METADATA -->
 
 通过 **About → Check for Updates** 可选择异步检查发行版。问题或建议请提交 GitHub Issue，注明版本、后端和复现步骤；不要公开私人录包或敏感实验几何。

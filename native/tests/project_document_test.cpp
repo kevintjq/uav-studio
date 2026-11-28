@@ -231,6 +231,76 @@ Visualization Manager:
         catch (const std::exception &) { invalidEdit = true; }
         expect(invalidEdit && edited.json() == initialEdit, "invalid timing leaves project unchanged");
 
+        const auto single = replay::VideoTiming::fromJson({
+            {"anchors", QJsonArray{QJsonValue(QJsonArray{7.2, 12.5})}}});
+        const auto singleFit = single.syncFit();
+        expect(singleFit.scale == 1. && std::abs(singleFit.intercept - 5.3) < 1e-12 &&
+            std::abs(single.sourceSeconds(10.) - 15.3) < 1e-12 &&
+            std::abs(single.replaySeconds(15.3) - 10.) < 1e-12 &&
+            singleFit.residuals.size() == 1 && singleFit.rmse == 0.,
+            "single visual anchor must produce video=ROS+5.3, with an exact inverse");
+        const auto drift = replay::VideoTiming::fromJson({
+            {"anchors", QJsonArray{QJsonArray{7.2, 12.5072}, QJsonArray{107.2, 112.6072}}}});
+        const auto driftFit = drift.syncFit();
+        expect(std::abs(driftFit.scale - 1.001) < 1e-12 &&
+            std::abs(driftFit.intercept - 5.3) < 1e-12 &&
+            std::abs(drift.sourceSeconds(300.) - 305.6) < 1e-10 &&
+            std::abs(drift.replaySeconds(305.6) - 300.) < 1e-10,
+            "two anchors must correct clock drift without playback-rate accumulation");
+        const QJsonArray multiAnchors{QJsonArray{0., 5.003}, QJsonArray{1., 6.996}, QJsonArray{4., 13.001}};
+        const auto multi = replay::VideoTiming::fromJson({{"anchors", multiAnchors}});
+        const auto fit = multi.syncFit();
+        expect(std::abs(fit.scale - 2.) < 1e-12 && std::abs(fit.intercept - 5.) < 1e-12 &&
+            std::abs(fit.residuals[0] - .003) < 1e-12 &&
+            std::abs(fit.residuals[1] + .004) < 1e-12 &&
+            std::abs(fit.residuals[2] - .001) < 1e-12 &&
+            std::abs(fit.rmse - std::sqrt(26. / 3.) * .001) < 1e-12 &&
+            std::abs(fit.maxResidual - .004) < 1e-12 &&
+            std::abs(multi.sourceSeconds(10.) - 25.) < 1e-12 &&
+            std::abs(multi.replaySeconds(25.) - 10.) < 1e-12,
+            "irregular multi-anchor least squares must expose every residual, RMSE and maximum error");
+        const auto legacy = replay::VideoTiming::fromJson({{"offset", -5.3}});
+        const auto negative = replay::VideoTiming::fromJson({{"offset", 2.25}});
+        expect(std::abs(legacy.sourceSeconds(10.) - 15.3) < 1e-12 &&
+            std::abs(legacy.syncFit().intercept - 5.3) < 1e-12 &&
+            negative.sourceSeconds(10.) == 7.75 && negative.replaySeconds(7.75) == 10.,
+            "existing project offset sign and negative affine intercept remain compatible");
+        const auto translated = replay::VideoTiming::fromJson({{"anchors", QJsonArray{
+            QJsonArray{100000000., 100000005.}, QJsonArray{100000001., 100000007.},
+            QJsonArray{100000004., 100000013.}}}});
+        expect(translated.rate() == 2. &&
+            translated.sourceSeconds(100000010.) == 100000025. &&
+            translated.replaySeconds(100000025.) == 100000010.,
+            "centering must preserve mappings for large clock origins");
+
+        auto synchronized = edited;
+        synchronized.setVideoTiming(0, {{"anchors", multiAnchors}});
+        synchronized.setVideoTiming(1, {{"anchors", QJsonArray{QJsonValue(QJsonArray{7.2, 12.5})}}});
+        const auto restoredSync = replay::ProjectDocument::load(
+            synchronized.saveAs(directory.filePath("relocated/synchronized.uavstudio")).path());
+        const auto synchronizedVideos = restoredSync.videos();
+        expect(synchronizedVideos[0].timing.anchors.size() == 3 &&
+            std::abs(synchronizedVideos[0].timing.syncFit().rmse - fit.rmse) < 1e-12 &&
+            std::abs(synchronizedVideos[1].timing.sourceSeconds(10.) - 15.3) < 1e-12 &&
+            synchronizedVideos[0].timing.crop == updated[0].timing.crop &&
+            synchronizedVideos[0].timing.segments == updated[0].timing.segments,
+            "save/reload must preserve independent camera fits, crop and clip intervals");
+        const auto syncBeforeInvalid = synchronized.json();
+        for (const auto &badAnchors : {
+                 QJsonArray{QJsonArray{0., 1.}, QJsonArray{0., 2.}, QJsonArray{4., 5.}},
+                 QJsonArray{QJsonArray{0., 1.}, QJsonArray{2., 1.}, QJsonArray{4., 5.}},
+                 QJsonArray{QJsonArray{0., 1.}, QJsonArray{2., .5}, QJsonArray{4., 5.}},
+                 QJsonArray{QJsonValue(QJsonArray{-1., 1.})},
+                 QJsonArray{QJsonValue(QJsonArray{1., -1.})},
+                 QJsonArray{QJsonValue(QJsonArray{1.})},
+                 QJsonArray{QJsonValue(QJsonArray{1., QStringLiteral("not a timestamp")})}}) {
+            bool rejected = false;
+            try { synchronized.setVideoTiming(0, {{"anchors", badAnchors}}); }
+            catch (const std::exception &) { rejected = true; }
+            expect(rejected && synchronized.json() == syncBeforeInvalid,
+                "duplicate, reversed, negative or malformed anchor edits must leave the project intact");
+        }
+
         bool refused = false;
         try { project.saveAs(videoPath); } catch (const std::exception &) { refused = true; }
         expect(refused && read(videoPath) == "fpv material", "asset overwrite blocked");

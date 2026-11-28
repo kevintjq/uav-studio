@@ -11,6 +11,14 @@
 namespace replay {
 struct VideoTiming {
     using Range = std::pair<double, std::optional<double>>;
+    struct SyncFit {
+        double scale = 1.;
+        double intercept = 0.;
+        // Observed source time minus fitted source time, in seconds, in input order.
+        std::vector<double> residuals;
+        double rmse = 0.;
+        double maxResidual = 0.;
+    };
     double offset = 0;
     double trimIn = 0;
     std::optional<double> trimOut;
@@ -19,6 +27,7 @@ struct VideoTiming {
     std::array<double, 4> crop{0, 0, 1, 1};
 
     static VideoTiming fromJson(const QJsonObject &edit);
+    SyncFit syncFit() const;
     double rate() const;
     double sourceSeconds(double replaySeconds) const;
     double replaySeconds(double sourceSeconds) const;

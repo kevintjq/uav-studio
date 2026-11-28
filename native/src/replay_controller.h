@@ -76,6 +76,7 @@ class ReplayController : public QObject {
     Q_PROPERTY(QVariantMap nativeRvizConfig READ nativeRvizConfig NOTIFY nativeConfigChanged)
     Q_PROPERTY(QString renderBackend READ renderBackend WRITE setRenderBackend NOTIFY renderBackendChanged)
     Q_PROPERTY(QString experimentStampNs READ experimentStampNs NOTIFY positionChanged)
+    Q_PROPERTY(qulonglong recordingRevision READ recordingRevision NOTIFY recordingChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY editHistoryChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY editHistoryChanged)
     Q_PROPERTY(QVariantList markers READ markers NOTIFY markersChanged)
@@ -207,10 +208,18 @@ public:
     Q_INVOKABLE void editSceneLayer(const QString &id, const QVariantMap &changes);
     Q_INVOKABLE void removeSceneLayer(const QString &id);
     Q_INVOKABLE double videoSeconds(int index) const;
+    Q_INVOKABLE double rawVideoSeconds(int index, double experimentSeconds) const;
+    qulonglong recordingRevision() const { return recordingGeneration_; }
     Q_INVOKABLE void addVideo(const QUrl &url);
     Q_INVOKABLE void setVideoTrim(int index, const QString &trimIn, const QString &trimOut, const QString &offset);
     Q_INVOKABLE void setVideoAnchor(int index, int slot, const QString &seconds);
     Q_INVOKABLE void clearVideoAnchors(int index);
+    Q_INVOKABLE QVariantMap previewVideoSync(const QVariantList &anchors) const;
+    Q_INVOKABLE bool applyVideoSync(int index, const QVariantList &anchors);
+    Q_INVOKABLE void shiftVideoSync(int index, double sourceDelta);
+    Q_INVOKABLE void resetVideoSync(int index);
+    Q_INVOKABLE QVariantMap synchronizationSettings() const;
+    Q_INVOKABLE void setSynchronizationSettings(const QVariantMap &settings);
     Q_INVOKABLE void splitVideo(int index, double at);
     Q_INVOKABLE void deleteVideoSegment(int index, double at);
     Q_INVOKABLE void trimVideoSegment(int index, int segment, double first, double last);

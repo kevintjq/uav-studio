@@ -43,9 +43,35 @@ int main(int argc, char **argv)
         wait([&] { return item.ready() && !item.busy(); });
         replay::VideoReader reference(source);
         require(reference.select(3.125) && std::abs(item.actualSeconds() - reference.seconds) < 1.e-9 && item.sourcePts() == QString::number(reference.pts()), "Preview and export selected different PTS");
+        require(item.originPts() == QString::number(reference.originPts()) &&
+            item.timeBaseNumerator() == reference.timeBaseNumerator() &&
+            item.timeBaseDenominator() == reference.timeBaseDenominator() &&
+            item.timestampNs() == QString::number(reference.timestampNs()) &&
+            item.frameIndex() == reference.index() && item.timestampKind() == "source_pts",
+            "Preview lost exact source-frame metadata or invented an ordinal");
         QImage actual(128, 96, QImage::Format_ARGB32); actual.fill(Qt::transparent);
         QPainter painter(&actual); item.paint(&painter); painter.end();
         require(actual == replay::imageOf(reference.frame).convertToFormat(QImage::Format_ARGB32), "Preview pixels differ from the source-quality selector");
+        int stepSignals = 0;
+        double steppedTime = -1;
+        QObject::connect(&item, &ClipPreview::frameStepped, [&](double time) { ++stepSignals; steppedTime = time; });
+        item.setSourceSeconds(1.);
+        wait([&] { return !item.busy() && reference.select(1.) && item.sourcePts() == QString::number(reference.pts()); });
+        require(reference.step(1), "Independent reference failed to step");
+        const auto forwardPts = reference.pts();
+        item.stepFrame(1);
+        wait([&] { return !item.busy() && stepSignals == 1; });
+        require(item.sourcePts() == QString::number(forwardPts) &&
+            std::abs(item.actualSeconds() - reference.seconds) < 1.e-9 &&
+            steppedTime == item.sourceSeconds(), "Async step did not select the next actual VFR presentation frame");
+        require(reference.step(-1), "Independent reference failed to step backward");
+        item.stepFrame(-1);
+        wait([&] { return !item.busy() && stepSignals == 2; });
+        require(item.sourcePts() == QString::number(reference.pts()), "Async backward step used an FPS estimate");
+        item.stepFrame(1); item.stepFrame(1);
+        require(reference.step(1) && reference.step(1), "Independent queued reference failed");
+        wait([&] { return !item.busy() && stepSignals == 4; });
+        require(item.sourcePts() == QString::number(reference.pts()), "Queued frame steps lost an adjacent PTS");
         item.setSourceSeconds(4.75); QCoreApplication::processEvents();
         for (double time : {1.7, 0.1, 4., .4, 2.125}) item.setSourceSeconds(time);
         wait([&] { return !item.busy() && reference.select(2.125) && item.sourcePts() == QString::number(reference.pts()); });
@@ -73,7 +99,9 @@ int main(int argc, char **argv)
         item.setSource(QUrl::fromLocalFile(directory.filePath("missing.mp4")));
         wait([&] { return !item.busy() && !item.error().isEmpty(); });
         require(!item.ready(), "A missing source retained a misleading old video frame");
-        std::cout << "Exact preview PTS/pixels, VFR scrubs, source replacement, cancellation/resume, SAR and responsive event loop verified.\n";
+        require(item.frameIndex() == -1 && item.sourcePts().isEmpty() && item.timestampNs().isEmpty() &&
+            item.timestampKind() == "unknown", "Missing source retained stale timestamp metadata");
+        std::cout << "Exact preview PTS/pixels/metadata, async VFR adjacent/queued steps, VFR scrubs, source replacement, cancellation/resume, SAR and responsive event loop verified.\n";
     } catch (const std::exception &error) { std::cerr << error.what() << '\n'; return 1; }
     return 0;
 }

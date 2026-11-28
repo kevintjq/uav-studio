@@ -8,6 +8,7 @@
 - [项目介绍、下载与真实公开截图](../README.md) · [简体中文](../README_CN.md)。
 - [应用、项目、导出及原生CLI指南](../native/README.md)。
 - [v1.0.0核心范围与后续工作](V1_CORE_RELEASE_SCOPE_CN.md)。
+- [v1.1.0时间同步专项需求](V1_1_TIME_SYNC_REQUIREMENTS_CN.md) · [专项验收状态](V1_1_TIME_SYNC_ACCEPTANCE_CN.md)。
 - [Windows独立后端与可选原生RViz差异](WINDOWS_BACKEND_COMPATIBILITY_CN.md)。
 - [安全同路径覆盖升级](WINDOWS_SAFE_UPGRADE_CN.md) · [更新检测](UPDATE_CHECK_CN.md)。
 - [FAST-LIO / EGO-Planner / SUPER核心生态范围](V1_RVIZ_ECOSYSTEM_SCOPE_CN.md)。
@@ -24,6 +25,7 @@
 | 画布与生命周期 | [统一画布](UNIFIED_CANVAS_REQUIREMENTS_CN.md)、[自由画布修正](FREE_CANVAS_CORRECTION_CN.md)、[元素生命周期](ELEMENT_LIFECYCLE_REQUIREMENTS_CN.md) |
 | RViz、速度与前景 | [动态Display](DYNAMIC_DISPLAY_REQUIREMENTS_CN.md)、[速度仪表](SPEED_METER_REQUIREMENTS_CN.md)、[无人机拖影修正](UAV_FOREGROUND_CORRECTION_CN.md) |
 | 输出与发行维护 | [独立画面导出](FRAME_EXPORT_REQUIREMENTS_CN.md)、[About、更新与覆盖升级](RELEASE_UPDATE_REQUIREMENTS_CN.md) |
+| v1.1.0独立同步迭代 | [ROS Bag/实飞视频可视化对齐](V1_1_TIME_SYNC_REQUIREMENTS_CN.md)；v1.0.0保持稳定回退 |
 | 用户提供的原始布局 | [亮色SVG参考](design/appearance-light-reference.svg)、[深色SVG参考](design/appearance-dark-reference.svg) |
 
 ## 开发与验收 / Development and evidence
@@ -33,6 +35,7 @@
 | 总体 | [完整验收矩阵](REBUILD_ACCEPTANCE_CN.md)、[真实GUI及历史验证记录](VALIDATION.md)、[变更记录](NATIVE_CHANGELOG.md) |
 | RViz与相机 | [原生后端](NATIVE_RVIZ_BACKEND_CN.md)、[兼容性矩阵](RVIZ_COMPATIBILITY_MATRIX_CN.md)、[TF与多视角](CAMERA_FOLLOW_CN.md)、[原生相机属性同步](NATIVE_CAMERA_PROPERTY_SYNC_CN.md) |
 | 同步与仪表 | [精确视频PTS](PRECISE_VIDEO_SYNC_CN.md)、[速度数据后端](SPEED_METER_BACKEND_CN.md)、[共享仪表绘制](SPEED_GAUGE_RENDERER_CN.md) |
+| v1.1.0同步验收 | [双预览、锚点、PTS、相关回归及安装升级矩阵](V1_1_TIME_SYNC_ACCEPTANCE_CN.md)；未测项保持待验，最终 CI/资产状态见对应 Release |
 | 共享画布 | [模型及素材生命周期](SHARED_CANVAS_MODEL_CN.md)、[生命周期验收](ELEMENT_LIFECYCLE_ACCEPTANCE_CN.md)、[跨工作区验收](UNIFIED_CANVAS_ACCEPTANCE_CN.md) |
 | 无人机与制图 | [前景提取](FOREGROUND_EXTRACTION_CN.md)、[前景修正证据与限制](FOREGROUND_ACCEPTANCE_PROGRESS_CN.md)、[轨迹图独立及批量导出](TRAJECTORY_FRAME_EXPORT_CN.md) |
 | 独立开发工具 | [原有RViz验证脚本用法](../tools/rviz-validation/README.md)；不进入产品运行或安装包 |
@@ -79,3 +82,16 @@
   任意历史版本或异常断电恢复；未重复既有完整GUI与RViz验证脚本。
 - 原有公开PCL静态扫描经C++工具封装后，当前CLI读取460400个有限XYZ点成功；实际
   `rviz-roundtrip`配置字节一致且项目往返成功。示例生成器、来源和限制见`examples/demo-data/`。
+
+### v1.0.0公开下载验证与后续版本
+
+- 源码 `ee0929965be18ca3282e4f62ef3ce553a1bd8cde` 的清理后 v1.0.0 已公开，仍为
+  Release ID `461562142`。只读核验确认正式发布、最新稳定版及标签指向；三份公开资产
+  （安装器、Release Notes、SHA256SUMS）均匿名重新下载并逐字节摘要一致，历史 Tags 保留。
+- 公开安装器摘要为上文 `A4A52756…57441B2`，与完成安装、启动和安全同版本覆盖的本地
+  产物完全相同，复用对应有效证据，没有重跑完整 GUI 或声明干净 Windows 已验。
+  本地只读核验记录为
+  `captures/release-v1.0.0-replacement/ee09299-canonical/public-verification-20261128T163739Z/verification.json`。
+- ROS Bag 与实飞视频时间戳对齐在独立 v1.1.0 开发，全部同步测试、相关回归及安装升级通过后
+  才能正式发布；不再覆盖 v1.0.0，继续保留其 Release、安装器和 Tags 作为稳定回退。
+- Gallery 演示图片制作已取消；现有素材、测试数据、正常界面截图及文档保持不变。

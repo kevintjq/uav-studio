@@ -23,6 +23,57 @@ std::optional<double> endTime(const QJsonValue &value)
 {
     return value.isUndefined() || value.isNull() ? std::nullopt : std::optional<double>(number(value));
 }
+
+struct Affine {
+    long double replayOrigin = 0., sourceOrigin = 0.;
+    long double replayMean = 0., sourceMean = 0., scale = 1.;
+    long double source(long double time) const
+    {
+        return sourceOrigin + sourceMean + ((time - replayOrigin) - replayMean) * scale;
+    }
+    long double replay(long double time) const
+    {
+        return replayOrigin + replayMean + ((time - sourceOrigin) - sourceMean) / scale;
+    }
+};
+
+Affine affine(const VideoTiming &timing)
+{
+    Affine fit;
+    if (timing.anchors.empty()) {
+        // The pre-1.1 project offset has the opposite sign to affine intercept b.
+        fit.sourceOrigin = -static_cast<long double>(timing.offset);
+        return fit;
+    }
+    fit.replayOrigin = timing.anchors.front().first;
+    fit.sourceOrigin = timing.anchors.front().second;
+    if (timing.anchors.size() == 1)
+        return fit;
+
+    // Subtract an observed origin before centering, including on platforms where
+    // long double has double precision. This avoids squaring large absolute
+    // clocks, and evaluates each mapping directly instead of accumulating steps.
+    for (const auto &[replay, source] : timing.anchors) {
+        fit.replayMean += static_cast<long double>(replay) - fit.replayOrigin;
+        fit.sourceMean += static_cast<long double>(source) - fit.sourceOrigin;
+    }
+    fit.replayMean /= timing.anchors.size();
+    fit.sourceMean /= timing.anchors.size();
+    long double variance = 0., covariance = 0.;
+    for (const auto &[replay, source] : timing.anchors) {
+        const auto x = (static_cast<long double>(replay) - fit.replayOrigin) - fit.replayMean;
+        const auto y = (static_cast<long double>(source) - fit.sourceOrigin) - fit.sourceMean;
+        variance += x * x;
+        covariance += x * y;
+    }
+    if (variance <= 0.)
+        throw std::runtime_error("Synchronization anchors must have distinct ROS times");
+    fit.scale = covariance / variance;
+    if (!std::isfinite(fit.scale) || fit.scale <= 0. ||
+        !std::isfinite(static_cast<double>(fit.scale)) || static_cast<double>(fit.scale) <= 0.)
+        throw std::runtime_error("Synchronization anchors must define a finite positive clock scale");
+    return fit;
+}
 }
 
 VideoTiming VideoTiming::fromJson(const QJsonObject &edit)
@@ -50,7 +101,7 @@ VideoTiming VideoTiming::fromJson(const QJsonObject &edit)
     if (edit.contains("anchors")) {
         const auto value = edit.value("anchors");
         const auto anchors = value.toArray();
-        if (!value.isArray() || anchors.size() > 2)
+        if (!value.isArray())
             invalid();
         for (const auto &entry : anchors) {
             const auto pair = entry.toArray();
@@ -61,11 +112,17 @@ VideoTiming VideoTiming::fromJson(const QJsonObject &edit)
                 invalid();
             result.anchors.emplace_back(replay, media);
         }
-        if (anchors.size() == 2) {
+        if (anchors.size() >= 2) {
             auto ordered = result.anchors;
             std::sort(ordered.begin(), ordered.end());
-            if (ordered[0].first == ordered[1].first || ordered[0].second >= ordered[1].second ||
-                !std::isfinite(result.rate()) || result.rate() <= 0.)
+            for (size_t i = 1; i < ordered.size(); ++i) {
+                if (ordered[i - 1].first >= ordered[i].first)
+                    throw std::runtime_error("Synchronization anchors contain duplicate ROS times");
+                if (ordered[i - 1].second >= ordered[i].second)
+                    throw std::runtime_error("Synchronization anchors have duplicate or reversed video times");
+            }
+            const auto fit = result.syncFit();
+            if (!std::isfinite(fit.intercept) || !std::isfinite(fit.rmse) || !std::isfinite(fit.maxResidual))
                 invalid();
         }
     }
@@ -93,21 +150,35 @@ VideoTiming VideoTiming::fromJson(const QJsonObject &edit)
 
 double VideoTiming::rate() const
 {
-    if (anchors.size() < 2)
-        return 1.;
-    return (anchors[1].second - anchors[0].second) / (anchors[1].first - anchors[0].first);
+    return static_cast<double>(affine(*this).scale);
+}
+
+VideoTiming::SyncFit VideoTiming::syncFit() const
+{
+    const auto fit = affine(*this);
+    SyncFit result;
+    result.scale = static_cast<double>(fit.scale);
+    result.intercept = static_cast<double>(fit.source(0.));
+    long double squareErrors = 0.;
+    for (const auto &[replay, source] : anchors) {
+        const auto error = static_cast<long double>(source) - fit.source(replay);
+        result.residuals.push_back(static_cast<double>(error));
+        squareErrors += error * error;
+        result.maxResidual = std::max(result.maxResidual, std::abs(static_cast<double>(error)));
+    }
+    if (!anchors.empty())
+        result.rmse = static_cast<double>(std::sqrt(squareErrors / anchors.size()));
+    return result;
 }
 
 double VideoTiming::sourceSeconds(double replaySeconds) const
 {
-    return anchors.empty() ? replaySeconds - offset
-                           : anchors.front().second + (replaySeconds - anchors.front().first) * rate();
+    return static_cast<double>(affine(*this).source(replaySeconds));
 }
 
 double VideoTiming::replaySeconds(double seconds) const
 {
-    return anchors.empty() ? seconds + offset
-                           : anchors.front().first + (seconds - anchors.front().second) / rate();
+    return static_cast<double>(affine(*this).replay(seconds));
 }
 
 std::vector<VideoTiming::Range> VideoTiming::spans() const
