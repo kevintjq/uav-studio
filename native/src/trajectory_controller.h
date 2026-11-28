@@ -59,7 +59,7 @@ public:
     explicit TrajectoryController(PreviewImages &images);
     ~TrajectoryController() override;
     bool working() const { return working_ || exporting_; }
-    bool previewing() const { return previewWatcher_.isRunning() || previewTimer_.isActive(); }
+    bool previewing() const { return previewPending_ || previewWatcher_.isRunning() || previewTimer_.isActive(); }
     bool hasResult() const { return bool(trajectory_); }
     bool canExport() const { return trajectory_ ? foregroundReady_ : !initial_.isNull(); }
     QVariantMap foregroundCounts() const;
@@ -193,7 +193,7 @@ private:
     quint64 revision_ = 0, sourceRevision_ = 0, generation_ = 0, publishedPreviewGeneration_ = 0;
     double start_ = 0., position_ = 0., progress_ = 0.;
     int selectionAnchor_ = -1;
-    bool working_ = false, exporting_ = false, previewDirty_ = false, resumeTracking_ = false;
+    bool working_ = false, exporting_ = false, previewDirty_ = false, previewPending_ = false, resumeTracking_ = false;
     bool foregroundReady_ = false;
     replay::TrajectoryCompositionStats foregroundCounts_;
     QVariantMap frameExportReport_;

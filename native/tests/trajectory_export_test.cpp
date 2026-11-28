@@ -10,6 +10,7 @@
 #include <QPersistentModelIndex>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
 #include <opencv2/videoio.hpp>
 #include <iostream>
@@ -499,9 +500,19 @@ int main(int argc, char **argv) {
         expect(waitForPreview(controller) && controller.canExport() && controller.foregroundCounts().value("composed").toInt() == 1, "Manual mask did not restore an exportable actual source-pixel instance");
         const auto repairedSettings = controller.settings(); const int sampleCount = controller.sampleCount();
         const auto immutableTrack = controller.trajectorySnapshot();
+        bool idleBeforePublication = false;
+        const auto publicationBusyConnection = QObject::connect(&controller, &TrajectoryController::changed, &app, [&] {
+            if (!controller.previewing()) return;
+            // Let a tiny preview worker finish while its GUI publication is
+            // deliberately queued behind this callback. It must remain busy.
+            QThread::msleep(150);
+            idleBeforePublication |= !controller.previewing();
+        });
         controller.setLineStyle({{"color","#3d78c6"},{"width",1.25},{"pattern",1},{"opacity",.7}});
         controller.setEndpointStyle(false,{{"enabled",true},{"fill","#00aa55"},{"show_time",true}});
         expect(waitForPreview(controller) && controller.trajectorySnapshot() == immutableTrack, "Changing vector style re-extracted source video");
+        QObject::disconnect(publicationBusyConnection);
+        expect(!idleBeforePublication, "Preview reported idle after worker completion but before publishing its canvas layer snapshot");
         const auto rasterSources = [&] {
             QMap<QString, QUrl> result;
             for (const auto &value : controller.canvasLayers()) {
@@ -520,7 +531,9 @@ int main(int argc, char **argv) {
                 controller.canvas()->active(id,0.) && controller.canvas()->active(id,controller.lastTime()),
                 "Default source-time trajectory layer was hidden at the playhead or had empty geometry");
             const auto provided = images.requestImage(source.path().mid(1),nullptr,{});
-            expect(!provided.isNull(),"Native canvas source URL did not resolve to cached image content");
+            if (provided.isNull())
+                throw std::runtime_error(QStringLiteral("Native canvas source URL did not resolve to cached image content: layer=%1 kind=%2 url=%3")
+                    .arg(id, row.value("kind").toString(), source.toString()).toStdString());
             if (row.value("kind")=="trajectory-sprite") {
                 expect(replay::trajectoryAlphaPixels(provided)>0.,"Native canvas sprite provider lost the actual repaired foreground alpha");
                 const auto frameIndex=row.value("frameIndex").toInt();

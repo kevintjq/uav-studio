@@ -163,6 +163,8 @@ TrajectoryController::TrajectoryController(PreviewImages &images) : images_(imag
     connect(&previewWatcher_, &QFutureWatcher<Preview>::finished, this, [this] {
         const auto result = previewWatcher_.result();
         if (result.generation == generation_) {
+            // A finished worker is not a published preview yet. Keep the busy
+            // state until this GUI-thread callback installs its layer snapshot.
             foregroundCounts_ = result.counts;
             layerData_ = result.layers;
             previewError_ = result.error;
@@ -177,6 +179,7 @@ TrajectoryController::TrajectoryController(PreviewImages &images) : images_(imag
             if (!previewError_.isEmpty())
                 status_ = previewError_;
             else if (!gate.isEmpty()) status_ = gate;
+            previewPending_ = false;
         }
         if (previewDirty_ && !previewTimer_.isActive())
             renderPreview();
@@ -307,6 +310,7 @@ void TrajectoryController::clearResult()
     if (previewCancelled_)
         *previewCancelled_ = true;
     previewDirty_ = false;
+    previewPending_ = false;
     previewError_.clear();
     previewTimer_.stop();
     trajectory_.reset();
@@ -501,7 +505,7 @@ void TrajectoryController::restoreHistory(const History &entry)
 {
     const auto previousFile = file_;
     ++generation_; if (previewCancelled_) *previewCancelled_ = true;
-    previewDirty_ = false; previewTimer_.stop();
+    previewDirty_ = false; previewPending_ = false; previewTimer_.stop();
     state_ = entry.state; trajectory_ = entry.trajectory; initial_ = entry.initial;
     file_ = entry.file; end_ = entry.end; selectionBox_ = entry.selection; start_ = entry.start; position_ = entry.position;
     trackingOptions_ = entry.trackingOptions; selectionAnchor_ = -1;
@@ -573,6 +577,7 @@ void TrajectoryController::updatePreview()
     if (previewCancelled_)
         *previewCancelled_ = true;
     previewDirty_ = true;
+    previewPending_ = true;
     previewTimer_.start();
 }
 
