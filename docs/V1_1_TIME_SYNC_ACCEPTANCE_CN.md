@@ -56,8 +56,10 @@ v1.1.0 不再覆盖 v1.0.0，开发及新版本发布时都保留其稳定 Relea
   不宣称像素相同。证据为 `captures/v1.1-sync-workflow/` 中 export/still/source-comparison 日志。
 - **E06**：最终 GUI/CLI Release 构建成功，PE 版本均为 `1.1.0`；
   `captures/v1.1-product-build.log`、`captures/v1.1-release/product-binaries.json`。
-  `ee09299` 失败的 `trajectory_export` 根因为工作线程完成早于 GUI 缓存发布；
-  修复后原有测试通过 1/1、16.76 s，证据 `captures/ci-ee09299-log-review/trajectory-publication-fix-test-ffmpeg-path.log`。
+  修复了工作线程完成早于 GUI 缓存发布的竞态；原有 `trajectory_export` 本地定向测试
+  通过 1/1、16.76 s，证据 `captures/ci-ee09299-log-review/trajectory-publication-fix-test-ffmpeg-path.log`。
+  `8395866` 的 Windows CI 仍有端点图片请求返回空图的问题，不能将本地通过视为 CI 根因已经解决；
+  必须以最终发行源码对应的必要 CI 成功为准。
 - **E07**：最终 Optional Native RViz 安装包 88,837,751 字节，
   SHA-256 `6EB765722DF3E39C21F988E44216C27054DE1B5E38CE388BEFB499C5ADE9F309`。
   真实已发行 v1.0.0 完整载荷→v1.1.0 完整载荷隔离身份同路径升级 **57/57 通过**，

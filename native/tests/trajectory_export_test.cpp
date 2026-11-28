@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QPainter>
 #include <QProcess>
 #include <QPersistentModelIndex>
 #include <QStandardPaths>
@@ -531,9 +532,36 @@ int main(int argc, char **argv) {
                 controller.canvas()->active(id,0.) && controller.canvas()->active(id,controller.lastTime()),
                 "Default source-time trajectory layer was hidden at the playhead or had empty geometry");
             const auto provided = images.requestImage(source.path().mid(1),nullptr,{});
-            if (provided.isNull())
-                throw std::runtime_error(QStringLiteral("Native canvas source URL did not resolve to cached image content: layer=%1 kind=%2 url=%3")
-                    .arg(id, row.value("kind").toString(), source.toString()).toStdString());
+            if (provided.isNull()) {
+                const auto edits = controller.editsSnapshot();
+                QString diagnostic;
+                try {
+                    const auto reduced = replay::trajectoryLayers(*immutableTrack, {}, 1., {}, edits);
+                    QRectF area(QPointF(), reduced.canvasSize);
+                    const auto sourceId = row.value("sourceId").toString();
+                    int part = sourceId == "line" ? replay::TrajectoryPath : 0;
+                    if (sourceId == "start" && reduced.start) {
+                        part = replay::TrajectoryStart; area = replay::trajectoryEndpointBounds(*reduced.start, edits.start);
+                    } else if (sourceId == "goal" && reduced.goal) {
+                        part = replay::TrajectoryGoal; area = replay::trajectoryEndpointBounds(*reduced.goal, edits.goal);
+                    }
+                    QImage direct(area.toAlignedRect().size(), QImage::Format_ARGB32_Premultiplied);
+                    direct.fill(Qt::transparent);
+                    QPainter painter(&direct); painter.translate(-area.toAlignedRect().topLeft());
+                    replay::paintTrajectoryLayers(painter, *immutableTrack, reduced, QRectF(QPointF(), reduced.canvasSize), edits, {}, part);
+                    painter.end();
+                    diagnostic = QStringLiteral("frames=%1 start=%2 goal=%3 part=%4 bounds=%5,%6,%7,%8 directNull=%9 sameTrack=%10 edits=%11")
+                        .arg(immutableTrack->frames.size()).arg(bool(reduced.start)).arg(bool(reduced.goal)).arg(part)
+                        .arg(area.x()).arg(area.y()).arg(area.width()).arg(area.height()).arg(direct.isNull())
+                        .arg(controller.trajectorySnapshot() == immutableTrack)
+                        .arg(QString::fromUtf8(QJsonDocument(edits.toJson()).toJson(QJsonDocument::Compact)));
+                } catch (const std::exception &error) {
+                    diagnostic = QStringLiteral("directReconstructionError=%1").arg(QString::fromUtf8(error.what()));
+                }
+                throw std::runtime_error(QStringLiteral("Native canvas source URL did not resolve to cached image content: layer=%1 kind=%2 url=%3 retryNull=%4 %5")
+                    .arg(id, row.value("kind").toString(), source.toString())
+                    .arg(images.requestImage(source.path().mid(1),nullptr,{}).isNull()).arg(diagnostic).toStdString());
+            }
             if (row.value("kind")=="trajectory-sprite") {
                 expect(replay::trajectoryAlphaPixels(provided)>0.,"Native canvas sprite provider lost the actual repaired foreground alpha");
                 const auto frameIndex=row.value("frameIndex").toInt();

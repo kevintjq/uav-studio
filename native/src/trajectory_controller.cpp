@@ -62,7 +62,11 @@ QImage PreviewImages::requestImage(const QString &id, QSize *size, const QSize &
             image = trajectory_ ? trajectory_->background : image_;
         } else if (id.startsWith("vector/")) {
             bool valid = false; const auto revision = id.section('/',1,1).toULongLong(&valid);
-            if (!valid || revision != sourceRevision_ || !trajectory_) return {};
+            if (!valid || revision != sourceRevision_ || !trajectory_) {
+                qWarning() << "Rejected trajectory canvas vector" << id << "revisionValid" << valid
+                           << "currentRevision" << sourceRevision_ << "hasTrajectory" << bool(trajectory_);
+                return {};
+            }
             track = trajectory_; vectorEdits = edits_; vectorKind = id.section('/',2,2);
         } else if (id.startsWith("frame/") || id.startsWith("source/") || id.startsWith("mask/") || id.startsWith("sprite/")) {
             const auto parts = id.split('/');
@@ -96,11 +100,26 @@ QImage PreviewImages::requestImage(const QString &id, QSize *size, const QSize &
             if (vectorKind == "line") { part = replay::TrajectoryPath; vectorEdits.showLine = true; }
             else if (vectorKind == "start" && layers.start) { part = replay::TrajectoryStart; vectorEdits.start.enabled = true; area = replay::trajectoryEndpointBounds(*layers.start, vectorEdits.start); }
             else if (vectorKind == "goal" && layers.goal) { part = replay::TrajectoryGoal; vectorEdits.goal.enabled = true; area = replay::trajectoryEndpointBounds(*layers.goal, vectorEdits.goal); }
-            if (!part || area.isEmpty()) return {};
+            if (!part || area.isEmpty()) {
+                qWarning() << "Unable to render trajectory canvas vector" << id
+                           << "part" << part << "bounds" << area
+                           << "frames" << track->frames.size()
+                           << "start" << bool(layers.start) << "goal" << bool(layers.goal)
+                           << "trimmed" << bool(vectorEdits.trim) << "ranges" << vectorEdits.ranges.size()
+                           << "startSize" << vectorEdits.start.size << "startFontSize" << vectorEdits.start.fontSize;
+                return {};
+            }
             const auto pixels = area.toAlignedRect(); image = QImage(pixels.size(), QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent);
+            if (image.isNull())
+                qWarning() << "Unable to allocate trajectory canvas vector" << id << "pixels" << pixels;
             QPainter painter(&image); painter.translate(-pixels.topLeft());
             replay::paintTrajectoryLayers(painter, *track, layers, QRectF(QPointF(), layers.canvasSize), vectorEdits, {}, part); painter.end();
-        } catch (const std::exception &) { return {}; }
+        } catch (const std::exception &error) {
+            qWarning() << "Unable to render trajectory canvas vector" << id << error.what()
+                       << "frames" << track->frames.size()
+                       << "trimmed" << bool(vectorEdits.trim) << "ranges" << vectorEdits.ranges.size();
+            return {};
+        }
     }
     if (source) {
         const auto &frame = track->frames[*source];
