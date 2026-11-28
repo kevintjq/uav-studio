@@ -33,7 +33,7 @@ LaserScan、Path、Marker、MarkerArray、Odometry、Pose、PointStamped、PoseW
 
 ## 验收层次与证据
 
-- `native/rviz_host/verify_plugins.py` 查询实际 pluginlib factory，逐个创建原生实例、读取
+- `tools/rviz-validation/verify_plugins.py` 查询实际 pluginlib factory，逐个创建原生实例、读取
   Property 树及实际编辑器选项，修改最多三个可用枚举，save→load_yaml→save 比较真实配置，
   最后删除实例并比较 Display、Group、Camera、Scene Node、Movable Object 计数。
 - 当前 `captures/rviz-plugins-8c87-20261128/report.json`：33/33 创建、真实属性、YAML 往返、删除及上述
@@ -164,7 +164,7 @@ tombstone、非法输入及清理。上述是客户端/后端集成，`main_appl
 `captures/rviz-readiness-current/native-core-ready.rviz` 是明确命名的验收副本，仅将 Target
 改为实际 `camera_init` 并禁用无源 Path，不能把副本的就绪结果算成原配置无修改通过。
 
-`native/rviz_host/verify_vanilla.py` 启动未修改的标准 `rviz -d`，与宿主使用同一验收副本、
+`tools/rviz-validation/verify_vanilla.py` 启动未修改的标准 `rviz -d`，与宿主使用同一验收副本、
 同一真实录包、同一 master 和精确目标；配置 SHA256 前后不变。标准 RViz 的 EOL 模态阻塞
 初轮观察后，仅为本开发对照进程设置其提示自身提供的 `DISABLE_ROS1_EOL_WARNINGS=1`，
 不修改用户系统或生产配置。默认对照期限缩短至5分钟，观察完成以 stop 标记结束自有进程。

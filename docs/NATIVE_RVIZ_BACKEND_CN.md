@@ -165,12 +165,12 @@ UUID，移动保留 UUID，删除后保存不会复活源列表里的对象。Co
 
 ## 验收及当前限制
 
-开发专用 `native/rviz_host/verify_host.py` 启动独立 ROS master，只清理自己创建的进程，验收：
+开发专用 `tools/rviz-validation/verify_host.py` 启动独立 ROS master，只清理自己创建的进程，验收：
 真实插件及消息类型、完整属性树、动态枚举、颜色编辑、复制独立属性、错误 ID/枚举拒绝、
 原生 save/load，以及真实录包从头播放和运行截图。它不进入应用运行依赖。
 
 ```sh
-python3 native/rviz_host/verify_host.py \
+python3 tools/rviz-validation/verify_host.py \
   --host "$PWD/build-native/rviz-host/uav-studio-rviz-host" \
   --config /path/to/config.rviz --bag /path/to/recording.bag \
   --output "$PWD/captures/rviz-host-current"
@@ -248,7 +248,7 @@ Noetic `BufferCore::clear()` 会保留同名 child 帧的静态/动态缓存类�
 要求仅重启原生后端后重新索引；不会伪造可用状态，也不操作 tf2 私有内存。普通同 schema
 随机跳转复用场景；主题切换不触发此类重启。单个来源内部混用同名静态/动态 child 同样拒绝。
 
-开发验证：`native/rviz_host/verify_seek.py` 使用实际录包进行 0→8→2→8 秒 Header 定位、消息
+开发验证：`tools/rviz-validation/verify_seek.py` 使用实际录包进行 0→8→2→8 秒 Header 定位、消息
 数量/最后 Header、实际 ROS clock、原生状态及重复目标像素对照；另外清楚标为**控制夹具**的
 bag 验证 Marker lifetime、DELETE、静态 TF 映射/替换、动态 TF 插值及相机 Target Frame。
 私人真实画面和生成夹具保存在被忽略的 `captures/rviz-seek-current`；不提交素材。

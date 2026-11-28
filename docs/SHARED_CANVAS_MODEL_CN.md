@@ -62,7 +62,7 @@ void removeElements(const QStringList &ids);
 | `element_lifecycle_test` | ProjectDocument 与真实 ReplayController/Canvas 操作；共享源 0/1/2 引用、无效/拒绝操作不变、音频及两工作区科研图片 SaveAs/portable/源删除、整批删除一次 Undo 恢复完整 manifest/几何/关键帧/区间、Redo、保存重开无复活、100 次增删撤销重做、全部源文件 SHA-256 不变 |
 | `canvas_binding_test` | 无 ReplayController 链接的独立宿主；任意真实宿主 kind 与默认放置、嵌套取消、底层副本、同步选择清理、200 次 seek/独立属性关键帧/半开区间、锚点旋转翻转透明度、五类共享元素 CRUD、跨宿主批量复制粘贴、Windows 图片路径重验证，以及实际 PNG/SVG/PDF 文件 |
 | `canvas_appearance_test` | 真正 QtQuick Rectangle 的 `grabToImage` 与公共 QPainter 像素对照；背景/内容不透明度、内边框、圆角、透明边框、无边框、背景不透明度 0、透明底；真实 CanvasScientificItem 与 CPU 的文字描边/柔化阴影在图层不透明度 1 和 .55 时逐像素 RGBA 容差 ≤3；默认文字像素保持，双语换行/连字字形轮廓、2 倍分辨率缩放及实际 SVG/PDF 文件 |
-| 既有 `project_document_test` | 旧 `.slamfpv` 与 `.uavstudio`、项目路径重映射、portable 移动、RViz 设置、相机/时间编辑兼容及安全失败 |
+| 既有 `project_document_test` | 本产品 `.uavstudio`、项目路径重映射、portable 移动、RViz 设置、相机/时间编辑及安全失败；2026-11-28 已移除旧品牌格式支持并加入明确拒绝检查 |
 
 `captures/shared-canvas-current/` 的测试产物已经打开 PNG 目检。矢量 SVG 无 `<image>`，矢量 PDF 无 `/Subtype /Image`；混合 SVG/PDF 均包含其真实图片。透明画布角点和指定图片区域像素也经过验证。测试显式加载实际 Windows 中英文字体，避免 Qt offscreen 虚拟字体影响观察。
 

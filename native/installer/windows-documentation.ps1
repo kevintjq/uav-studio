@@ -1,6 +1,6 @@
 function Get-WindowsDocumentationFiles {
-    # Keep this allowlist small: no user media, build artifacts or legacy Python
-    # examples belong in the standalone Windows payload.
+    # Keep this allowlist small: product usage and current compatibility records.
+    # Source tools, public Gallery media and historical previews are not runtime docs.
     return @(
         'LICENSE',
         'native/README.md',
@@ -8,6 +8,9 @@ function Get-WindowsDocumentationFiles {
         'assets/icons/uav-studio-128.png',
         '.github/workflows/native-windows.yml',
         'docs/REBUILD_ACCEPTANCE_CN.md',
+        'docs/VALIDATION.md',
+        'docs/NATIVE_CAMERA_PROPERTY_SYNC_CN.md',
+        'docs/FOREGROUND_ACCEPTANCE_PROGRESS_CN.md',
         'docs/ELEMENT_LIFECYCLE_ACCEPTANCE_CN.md',
         'docs/SHARED_CANVAS_MODEL_CN.md',
         'docs/V1_CORE_RELEASE_SCOPE_CN.md',
@@ -101,12 +104,11 @@ English · [简体中文](README_CN.md)
 ![UAV Studio icon](assets/icons/uav-studio-128.png)
 
 @@RELEASE_STATEMENT@@
-Source implementation and isolated tests do not certify the complete GUI,
-native RViz or multi-view export.
+Use the guides below for operation, supported backends and current limitations.
 
 Start `uav-studio.exe` in this `app` folder or use the installed shortcut.
 The command-line program is `uav-studio-cli.exe` in the same folder.
-Keep existing projects and older installations until migration has been checked.
+Projects use the .uavstudio format. Save personal projects outside this app folder.
 Verified same-product, same-path installations can be upgraded in place after
 closing the application. The complete old payload is retained in a separate
 backup; arbitrary occupied folders are refused.
@@ -136,11 +138,12 @@ Remote links require internet access and are not checked by the local link audit
 ![UAV Studio 专属图标](assets/icons/uav-studio-128.png)
 
 @@RELEASE_STATEMENT@@
-源码实现和专项测试不代表完整 GUI、原生 RViz 或多视角导出已验收。
+以下指南包含使用方法、后端支持范围与当前限制。
 
 通过已安装快捷方式，或运行本 `app` 文件夹中的 `uav-studio.exe`。
 同目录的 `uav-studio-cli.exe` 提供命令行功能。
-完成迁移检查前保留原项目与旧安装。先关闭应用；已验证身份且路径一致的本产品安装支持原位升级，
+项目统一使用 .uavstudio，请将个人项目保存在 app 文件夹之外。
+先关闭应用；已验证身份且路径一致的本产品安装支持原位升级，
 整个旧程序目录保留在独立备份中，任意占用文件夹不会被自动覆盖。
 
 - [使用、项目、导出及命令行指南](native/README.md)。

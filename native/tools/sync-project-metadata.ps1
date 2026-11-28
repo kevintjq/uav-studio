@@ -21,7 +21,7 @@ $chinese = @(
     $begin,
     "开发者：**$($metadata.author)** · [$($metadata.email)](mailto:$($metadata.email))",
     '',
-    "源码版本：**$displayVersion** · [GitHub]($($metadata.github_url)) · [问题反馈]($($metadata.github_url)/issues/new/choose) · [发行与更新]($($metadata.github_url)/releases) · [更新路线图](#roadmap--后续计划)",
+    "源码版本：**$displayVersion** · [GitHub]($($metadata.github_url)) · [问题反馈]($($metadata.github_url)/issues/new/choose) · [发行与更新]($($metadata.github_url)/releases) · [更新路线图](#roadmap)",
     $end
 )
 foreach ($entry in @(@{file='README.md';lines=$english}, @{file='README_CN.md';lines=$chinese})) {

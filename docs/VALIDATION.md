@@ -1,5 +1,11 @@
 # Validation record
 
+This file preserves results under their original dates, binaries and test conditions.
+The Python workspace recorded below was retired on 2026-11-28; its historical results
+are not instructions to install or test the current application. Current usage is in
+[the native guide](../native/README.md). Source cleanup and current targeted checks
+are recorded in the repository documentation index. Original input media remain read-only.
+
 ## Point-cloud and playback performance
 
 Measured on the same Linux runner with a synthetic 850,000-point XYZ/RGB frame. Timings are best-of-four five-call averages, excluding ROS bag parsing, OpenGL drawing, and file I/O.
@@ -15,7 +21,7 @@ The synthetic inputs produced matching XYZ/RGB results. Tests also cover organiz
 
 The Windows x64 workflow compiled the native app, ran its bag-reader and startup tests, and launched the packaged executable in smoke-test mode. [Windows build and test run](https://github.com/kevintjq/uav-studio/actions/runs/45853048677)
 
-The Linux desktop was used to check playback, seeking, rotating and zooming a sample ROS1 bag. The bag-reader check covered uncompressed, BZ2 and LZ4 versions of the same fixture. [Native preview screenshot](native-preview.png)
+The Linux desktop was used to check playback, seeking, rotating and zooming a sample ROS1 bag. The bag-reader check covered uncompressed, BZ2 and LZ4 versions of the same fixture. The historical preview image was removed during source cleanup; current public screenshots are maintained in the project README.
 
 ## Video composition workspace
 
@@ -27,9 +33,8 @@ Windows, CPython 3.13, NumPy 2.4.6, VTK 9.7.2, rosbags 0.11.4, imageio 2.37.3, i
 
 ### Automated tests
 
-```bash
-python -m pytest -q
-```
+The historical command was `python -m pytest -q`; the retired Python test suite
+is no longer part of the current C++ / Qt build or CI.
 
 **15 passed in 9.75 s**. Includes real VTK EDL rendering, foreground RGB pixels, nonempty main/inset views, MP4 decode and motion, generated ROS1 `.bag` serialization/readback, rejected ambiguous/cyclic TF graphs, and local TCP bridge export. Generated fixtures and protocol messages are synthetic.
 
@@ -49,19 +54,18 @@ One existing local bag was read without modifying it. It contains 394 world clou
 | Timestamp convention | Stored bag times and sensor headers differ by months; header-based processing succeeds |
 | Visual review | Main rear view and oblique inset, RGB axes, accumulated points, no drone model |
 
-Render the two views on a bag with matching topics and frames:
-
-```bash
-planner-replay bag /absolute/path/run.bag --start 1 --seconds 4 --output captures/real-odom.mp4
-planner-replay bag /absolute/path/run.bag --cloud-topic /cloud_registered_body --pose-source tf \
-  --start 1 --seconds 4 --width 960 --height 540 --output captures/real-tf.mp4
-```
+The historical exports selected a one-second start and four-second duration.
+The second selected `/cloud_registered_body`, the recorded TF pose source and
+960×540 output. The retired Python CLI commands have been removed; current
+application and CLI instructions are maintained in the native guide.
 
 Agreement checks validate interpretation of the two recorded paths, **not SLAM accuracy, extrinsic accuracy or ground-truth trajectory**. They are not an independent sensor accuracy experiment.
 
 ### Synthetic media
 
-[`studio-preview.png`](studio-preview.png) is a screenshot of the desktop’s synthetic point-cloud preview. It illustrates the editing controls, camera layers and simulated speed gauge.
+The historical synthetic point-cloud preview illustrated editing controls,
+camera layers and a simulated speed gauge. That image was removed during source
+cleanup and never served as evidence of real recording or current GUI acceptance.
 
 ### Outside the scope of these checks
 

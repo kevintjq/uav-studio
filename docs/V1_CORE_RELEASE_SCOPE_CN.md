@@ -39,6 +39,12 @@ Windows 基础使用不强制 WSL、ROS 或 Python。不能将独立渲染子集
 插件兼容。原生默认插件、属性、实际数据、渲染和导出分别列矩阵；未实现/未验证/依赖缺失
 明确列出。无数据、无 TF 或只构造了插件不能标记为渲染通过。
 
+2026-11-28 最新项目与源码收敛：仅支持本产品`.uavstudio`项目，继续保留`.rviz`、ROS Bag、
+UAV Studio自身项目状态和安全同路径覆盖升级；不兼容旧品牌项目格式。原始需求中的较早
+品牌/格式迁移描述保留历史语境，不恢复旧入口。移除旧Python主程序/测试/CI/打包及仅供其
+调用的扩展源；五份原有RViz开发脚本独立存放于`tools/rviz-validation/`，不进入正式构建、
+CI、安装包或运行，不为清理新增验证项目或重写有效验证逻辑。
+
 本次核心清单及官方配置依据见 [RViz 生态范围调整](V1_RVIZ_ECOSYSTEM_SCOPE_CN.md)：
 Grid、Axes、Group、TF、PointCloud2、Odometry、Path、Marker、MarkerArray、Pose。
 其中 Group 验收实例/嵌套/显隐及持久化，不要求不存在的传感器输出。其余原生默认/第三方插件可
