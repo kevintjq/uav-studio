@@ -58,9 +58,11 @@ v1.1.0 不再覆盖 v1.0.0，开发及新版本发布时都保留其稳定 Relea
   `captures/v1.1-product-build.log`、`captures/v1.1-release/product-binaries.json`。
   修复了工作线程完成早于 GUI 缓存发布的竞态；原有 `trajectory_export` 本地定向测试
   通过 1/1、16.76 s，证据 `captures/ci-ee09299-log-review/trajectory-publication-fix-test-ffmpeg-path.log`。
-  `8395866` 的 Windows CI 仍有端点图片请求返回空图的问题，不能将本地通过视为 CI 根因已经解决；
-  必须以最终发行源码对应的必要 CI 成功为准。
-- **E07**：最终 Optional Native RViz 安装包 88,837,751 字节，
+  后续 CI 精确诊断确认，Qt 字体度量返回约 `100202×100027` 的异常端点边界，
+  导致图片分配失败。改用与绘制一致的字形路径边界后，既有测试通过 1/1、3.78 s；
+  证据 `captures/v1.1-release/trajectory-caption-glyph-bounds-test.log`。
+  最终发行仍必须通过对应源码的必要 CI，不用本地通过代替。
+- **E07**：首轮 Optional Native RViz 安装包 88,837,751 字节，
   SHA-256 `6EB765722DF3E39C21F988E44216C27054DE1B5E38CE388BEFB499C5ADE9F309`。
   真实已发行 v1.0.0 完整载荷→v1.1.0 完整载荷隔离身份同路径升级 **57/57 通过**，
   1,484 文件全量摘要一致；旧程序/卸载器完整备份、项目/配置/编辑历史/素材字节保全，
@@ -68,6 +70,9 @@ v1.1.0 不再覆盖 v1.0.0，开发及新版本发布时都保留其稳定 Relea
   不改生产安装、注册表和偏好；隔离安装器只修改测试身份。证据：
   `captures/v1.1-release/upgrade-14957dd84767/full-payload-upgrade.json`。
   此运行不声明干净 Windows 验证，也不代替 E04/E05 的实际三维/同步导出。
+  后续端点边界修复需要重新链接受影响的 GUI、打包并验证最终载荷升级；
+  复用未修改的 CLI、依赖及旧版隔离安装器，不将首轮摘要冒充最终发行资产摘要。
+  最终包、升级及必要 CI 的绑定结果记录于正式 Release 说明和发行校验记录。
 
 本地日志和生成媒体不进入正式资产。GUI/导出只验证上述必要核心流程，不将未覆盖行改记通过。
 

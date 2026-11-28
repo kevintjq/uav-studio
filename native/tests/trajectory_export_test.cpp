@@ -173,6 +173,9 @@ int main(int argc, char **argv) {
         vectorEdits.line = {"#1976d2", 1.25, .7, 2};
         vectorEdits.start.enabled = vectorEdits.goal.enabled = true;
         vectorEdits.start.showTime = vectorEdits.goal.showTime = true;
+        const auto captionBounds = replay::trajectoryEndpointBounds({QPointF(74.,58.),0}, vectorEdits.start);
+        expect(captionBounds.contains(QPointF(74.,58.)) && captionBounds.width() < 1024. && captionBounds.height() < 1024.,
+            "A short endpoint caption used invalid fallback-font metrics as its image dimensions");
         expect(replay::TrajectoryEdits::fromJson(vectorEdits.toJson()) == vectorEdits, "Fractional line and independent marker styles were not persisted");
         const auto vectorPath = directory.filePath("true-vector-trajectory.svg");
         expect(replay::writeTrajectoryStillImage(*track,{0,1,2,3},vectorEdits,1.,{},vectorPath,{1920,1280},600,1.5,Qt::transparent).isEmpty(), "Vector trajectory export failed");

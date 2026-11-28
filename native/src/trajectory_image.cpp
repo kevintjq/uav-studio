@@ -3,7 +3,6 @@
 #include "canvas_layer_state.h"
 
 #include <QFile>
-#include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
@@ -766,9 +765,13 @@ QRectF trajectoryEndpointBounds(const TrajectoryEndpoint &point, const Trajector
     const auto caption = trajectoryEndpointCaption(point, style);
     if (!caption.isEmpty()) {
         QFont font("Arial"); font.setPixelSize(std::max(1, qRound(style.fontSize)));
-        auto textBounds = QFontMetricsF(font).boundingRect(caption);
-        textBounds.translate(point.center + QPointF(style.size*.5+5., style.fontSize*.35));
-        bounds = bounds.united(textBounds.adjusted(-2.,-2.,2.,2.));
+        // Use the same glyph outlines as the painted caption halo. A fallback
+        // font may expose Qt's invalid 100000-unit glyph metrics through
+        // QFontMetricsF, making an otherwise tiny endpoint allocate gigabytes.
+        QPainterPath glyphs;
+        glyphs.addText(point.center + QPointF(style.size*.5+5., style.fontSize*.35), font, caption);
+        if (!glyphs.isEmpty())
+            bounds = bounds.united(glyphs.boundingRect().adjusted(-2.,-2.,2.,2.));
     }
     return bounds;
 }
