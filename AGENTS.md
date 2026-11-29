@@ -12,6 +12,9 @@ About、异步更新、安全覆盖升级和成功发行后的 Release 清理见
 EGO-Planner、SUPER 常用 Display 的真实渲染及配置兼容；其他插件保留结构/实渲染分级状态，后续独立 PR。
 后续 ROS Bag 与实飞视频时间戳对齐按 `docs/V1_1_TIME_SYNC_REQUIREMENTS_CN.md` 独立开发；
 专项验收见 `docs/V1_1_TIME_SYNC_ACCEPTANCE_CN.md`，不得混入或继续覆盖 v1.0.0。
+v1.1.1 仅优化四工作区功能可发现性、上下文 Inspector、搜索、收藏及面板状态；
+范围及定向验收见 `docs/V1_1_1_UX_ACCEPTANCE_CN.md`。保留 v1.1.0 及全部已有正式 Release，
+不覆盖或删除；不修改同步算法、渲染架构或后续科研 Roadmap。
 
 - 应用使用 C++ / Qt，保留现有 C++/Qt 测试；删除旧 Python 主程序、单元测试、打包入口及 CI。仅保留 `tools/rviz-validation/` 中 5 个开发专用 RViz Python 验证脚本，不参与正式构建、打包或运行，不要求迁移或重新执行。
 - 项目统一使用 `.uavstudio`，包括保存、打开、工作区清单、CLI、文件关联及测试；不兼容 `.slamfpv` 或旧品牌项目。保留 `.rviz`、ROS Bag 和 UAV Studio 自身项目及覆盖升级能力。

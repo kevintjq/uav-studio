@@ -12,10 +12,34 @@ RowLayout {
     property rect selection: Qt.rect(0, 0, 0, 0)
     property string rangeId: ""
     property bool exportSettingsVisible: false
-    property bool maskEditorVisible: false
+    property bool maskEditorVisible: typeof ui !== "undefined" ? ui.state("trajectory.maskEditor", false) : false
     property bool layoutEditing: false
     property url backgroundFile: ""
+    readonly property var selectedLayer: editor.canvas.layers.find(row => row.id === editor.canvas.selectedId) || ({})
+    readonly property bool selectedDrone: selectedLayer.kind === "trajectory-sprite"
+    readonly property bool hasDroneLayer: editor.canvas.layers.some(layer => layer.kind === "trajectory-sprite")
+    readonly property var selectedSettings: { const revision = editor.canvas.revision; return editor.canvas.settings(editor.canvas.selectedId) }
     spacing: 16
+    onMaskEditorVisibleChanged: if (typeof ui !== "undefined") ui.setState("trajectory.maskEditor", maskEditorVisible)
+    function selectTrajectoryElement(sourceId) {
+        const row = editor.canvas.layers.find(layer => layer.sourceId === sourceId || layer.id === sourceId)
+        if (row) editor.canvas.select(row.id)
+        return !!row
+    }
+    function selectDrone() {
+        if (selectedDrone) return
+        const row = editor.canvas.layers.find(layer => layer.kind === "trajectory-sprite")
+        if (row) editor.canvas.select(row.id)
+    }
+    function setDroneScale(percent) {
+        if (!selectedDrone || !Number.isFinite(percent) || percent <= 0) return
+        const saved = selectedSettings
+        const ratio = percent / 100 / (saved.scale ?? 1)
+        const w = saved.width ?? selectedLayer.width, h = saved.height ?? selectedLayer.height
+        const x = saved.x ?? selectedLayer.x, y = saved.y ?? selectedLayer.y
+        editor.canvas.edit(editor.canvas.selectedId, {x:x + w*(1-ratio)/2, y:y + h*(1-ratio)/2,
+            width:w*ratio, height:h*ratio, scale:percent/100})
+    }
     function configure() {
         if (interval.acceptableInput && count.acceptableInput)
             editor.configure(Number(interval.text), opacity.value, strategy.currentIndex, Number(count.text))
@@ -99,24 +123,28 @@ RowLayout {
         }
     }
     Rectangle {
-        Layout.preferredWidth: 300
+        Layout.preferredWidth: 268
         Layout.fillHeight: true
         color: appearance.colors.panel
         radius: appearance.metrics.panelRadius
         border.color: appearance.colors.border
+    StudioLabel {
+        id: sourceHeading
+        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right; anchors.margins: 12
+        text: "Sources & Layers · 素材与图层"; font.pixelSize: appearance.metrics.section; font.weight: Font.DemiBold
+    }
     StudioScrollView {
         id: sourceScroll
         objectName: "trajectorySourceScroll"
-        anchors.fill: parent
-        anchors.margins: 12
+        anchors.top: sourceHeading.bottom; anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+        anchors.margins: 12; anchors.topMargin: 8
         contentWidth: availableWidth
         clip: true
         ColumnLayout {
             width: sourceScroll.availableWidth
             spacing: 9
-            StudioLabel { text: "Trajectory Studio · 轨迹图"; font.pixelSize: appearance.metrics.section; font.weight: Font.DemiBold }
             CanvasLayers { Layout.fillWidth:true;controller:pane.editor;onLayerSelected:id=>trajectoryCanvas.forceActiveFocus() }
-            StudioButton { text: "打开固定机位视频"; enabled: !pane.editor.working; onClicked: openDialog.open() }
+            StudioButton { id: sourceOpen; text: "Open Video · 打开视频"; Layout.fillWidth: true; enabled: !pane.editor.working; onClicked: openDialog.open() }
             StudioLabel { text: pane.editor.fileName; elide: Text.ElideMiddle; Layout.fillWidth: true }
             RowLayout {
                 StudioButton { text: "移除视频"; enabled: !pane.editor.working && pane.editor.fileName.length > 0; onClicked: pane.editor.removeVideo() }
@@ -143,11 +171,12 @@ RowLayout {
                     onClicked: pane.editor.track(pane.selection, end.text)
                 }
             }
-            ColumnLayout {
-                visible: !pane.editor.hasResult
+            StudioSection {
+                id: backgroundSection
+                sectionKey: "trajectory.background"; title: "Background · 背景参考"
+                expanded: false
                 enabled: !pane.editor.working
                 Layout.fillWidth: true
-                StudioLabel { text: "Background · 背景参考"; font.bold: true }
                 StudioLabel { text: "默认从完整跟踪区间建立真实背景。目标长期停留时请选择不含无人机的背景帧或图片。"; wrapMode: Text.Wrap; Layout.fillWidth: true; color: appearance.colors.secondaryText }
                 RowLayout {
                     StudioTextField { id: backgroundTime; placeholderText: "背景源时间（秒，可留空）"; Layout.fillWidth: true; validator: DoubleValidator { bottom: 0; locale: "C" } onEditingFinished: pane.configureBackground() }
@@ -160,9 +189,10 @@ RowLayout {
             StudioLabel { text: pane.editor.status; Layout.fillWidth: true; wrapMode: Text.Wrap }
             ProgressBar { visible: pane.editor.working; Layout.fillWidth: true; value: pane.editor.progress }
             StudioButton { text: "取消处理"; visible: pane.editor.working; onClicked: pane.editor.cancel() }
-            ColumnLayout {
-                visible: pane.exportSettingsVisible; enabled: !pane.editor.working; Layout.fillWidth: true
-                StudioLabel { text: "Export Frame · 独立画面导出"; font.bold: true }
+            StudioSection {
+                id: exportSection
+                sectionKey: "trajectory.export"; title: "Export Settings · 导出设置"
+                expanded: pane.exportSettingsVisible; enabled: !pane.editor.working; Layout.fillWidth: true
                 StudioComboBox {
                     id: exportScope; Layout.fillWidth: true
                     model: ["Export Canvas · 完整画布", "Export Selected Layers · 选中图层"]
@@ -245,11 +275,12 @@ RowLayout {
                 StudioLabel { text: "每次创建独立子文件夹；取消时保留已完成图片及 manifest.json。科研事件来源尚未接入该工作区。"; wrapMode: Text.Wrap; Layout.fillWidth: true; color: appearance.colors.secondaryText }
             }
             StudioLabel { visible: pane.editor.previewing; text: "正在更新预览…" }
-            ColumnLayout {
+            StudioSection {
+                id: frameSection
+                sectionKey: "trajectory.frames"; title: "Frames & Ranges · 采样帧与区间"
                 visible: pane.editor.hasResult
                 enabled: !pane.editor.working
                 Layout.fillWidth: true
-                StudioLabel { text: "Sampling（采样策略）"; font.bold: true }
                 StudioLabel {
                     text: {
                         const c = pane.editor.foregroundCounts
@@ -261,40 +292,6 @@ RowLayout {
                 }
                 StudioCheckBox { id: skipInvalid; text: "跳过无效帧（仍须有可见无人机）"; onClicked: pane.editor.setSkipInvalid(checked) }
                 StudioButton { text: pane.maskEditorVisible ? "收起蒙版编辑" : "原图 / 蒙版 / 前景 · 画笔修正"; Layout.fillWidth: true; onClicked: pane.maskEditorVisible = !pane.maskEditorVisible }
-                StudioComboBox {
-                    id: strategy
-                    Layout.fillWidth: true
-                    model: ["固定间隔", "固定数量", "仅手动选帧", "原有自动间距"]
-                    onActivated: pane.configure()
-                }
-                RowLayout {
-                    visible: strategy.currentIndex === 0
-                    StudioLabel { text: "Interval（秒）" }
-                    StudioTextField {
-                        id: interval; text: "0.500"; Layout.fillWidth: true
-                        validator: DoubleValidator { bottom: .1; locale: "C" }
-                        onEditingFinished: pane.configure()
-                        StudioToolTip { visible: interval.hovered; text: "最小 0.1 秒；采用不早于目标时刻的实际跟踪帧，不生成虚构源帧。" }
-                    }
-                }
-                StudioSlider {
-                    visible: strategy.currentIndex === 0
-                    Layout.fillWidth: true
-                    from: .1; to: 10; stepSize: .1
-                    value: Math.min(10, Number(interval.text))
-                    onMoved: { interval.text = value.toFixed(1); settingsTimer.restart() }
-                }
-                RowLayout {
-                    visible: strategy.currentIndex === 1
-                    StudioLabel { text: "Count（数量）" }
-                    StudioTextField { id: count; text: "12"; Layout.fillWidth: true; validator: IntValidator { bottom: 1; top: 1000000 } onEditingFinished: pane.configure() }
-                }
-                StudioLabel { text: "Global Opacity（全局不透明度）" }
-                RowLayout {
-                    StudioSlider { id: opacity; from: 0; to: 1; stepSize: .01; value: .9; Layout.fillWidth: true; onMoved: settingsTimer.restart() }
-                    StudioLabel { text: Math.round(opacity.value * 100) + "%" }
-                }
-                Timer { id: settingsTimer; interval: 60; onTriggered: pane.configure() }
                 StudioLabel { text: "最终不透明度 = 全局 × 单帧"; font.pixelSize: 11 }
                 StudioCheckBox { id: showLine; text: "显示跟踪轨迹线"; onClicked: pane.editor.setShowLine(checked) }
                 StudioCheckBox { id: lineOnly; text: "仅轨迹线（明确不输出无人机）"; onClicked: pane.editor.setLineOnly(checked) }
@@ -313,7 +310,7 @@ RowLayout {
                     StudioTextField { id: manual; placeholderText: "源时间（秒）"; Layout.fillWidth: true; validator: DoubleValidator { bottom: 0; locale: "C" } }
                     StudioButton { text: "手动加帧"; enabled: manual.acceptableInput; onClicked: pane.editor.addManualFrame(Number(manual.text)) }
                 }
-                StudioLabel { text: "Excluded Ranges（多段排除）"; font.bold: true }
+                StudioLabel { id: rangesHeading; text: "Excluded Ranges · 多段排除区间"; font.bold: true }
                 StudioLabel { text: "左闭右开 [入点, 出点)，重叠按类型求并集"; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
                 GridLayout {
                     columns: 2
@@ -373,6 +370,39 @@ RowLayout {
     ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        GridLayout {
+            Layout.fillWidth: true
+            columns: width < 560 ? 2 : 4
+            StudioButton {
+                id: previewButton
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: "Preview · 预览"
+                enabled: !pane.editor.working && pane.editor.fileName.length > 0 && start.acceptableInput
+                onClicked: { pane.selection = Qt.rect(0, 0, 0, 0); pane.editor.preview(Number(start.text)) }
+                StudioToolTip { visible: parent.hovered; text: "Open a video first · 先打开视频，按实际源时间预览。" }
+            }
+            StudioButton {
+                id: generateButton
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: "Generate · 生成拖影"
+                enabled: !pane.editor.working && !pane.editor.hasResult && pane.selection.width > 0 && pane.selection.height > 0
+                onClicked: pane.editor.track(pane.selection, end.text)
+                StudioToolTip { visible: parent.hovered; text: "Preview a source frame, then drag a box around the UAV. · 预览起始帧后，在画面中框选无人机。" }
+            }
+            StudioButton {
+                id: exportButton
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: "Export · 导出"
+                enabled: !pane.editor.working && pane.canSaveFrame
+                onClicked: frameDialog.open()
+                StudioToolTip { visible: parent.hovered; text: "Export current canvas · 按当前导出设置输出画布。Ctrl+Shift+E" }
+            }
+            StudioButton {
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                text: "Options · 导出设置"
+                onClicked: { pane.exportSettingsVisible = true; exportSection.expanded = true }
+            }
+        }
         Rectangle {
             id: previewArea
             color: appearance.colors.preview; radius: 8; clip: true
@@ -381,7 +411,7 @@ RowLayout {
                 anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 12; z: 5
                 text: "📷"; Accessible.name: "Export Frame · 导出当前画面"
                 enabled: pane.editor.image.toString().length > 0 && !pane.editor.working
-                onClicked: pane.exportSettingsVisible = !pane.exportSettingsVisible
+                onClicked: { pane.exportSettingsVisible = !pane.exportSettingsVisible; exportSection.expanded = pane.exportSettingsVisible }
                 StudioToolTip { visible: parent.hovered; text: "Export Frame · 完整质量画面 · Ctrl+Shift+E" }
             }
             StudioButton {
@@ -531,26 +561,147 @@ RowLayout {
                 }
             }
         }
-        TrajectoryTimeline { id: timeline; editor: pane.editor; visible: pane.editor.hasResult; Layout.fillWidth: true }
-    }
-    Rectangle {
-        Layout.preferredWidth: 280; Layout.fillHeight:true
-        color:appearance.colors.panel;radius:appearance.metrics.panelRadius;border.color:appearance.colors.border
-        StudioScrollView {
-            id: layerInspector
-            objectName: "trajectoryLayerScroll"
-            anchors.fill:parent;anchors.margins:12;contentWidth:availableWidth;clip:true
-            ColumnLayout {
-                width:layerInspector.availableWidth;spacing:9
-                StudioLabel { text:"Inspector · 图层属性";font.pixelSize:appearance.metrics.section;font.bold:true }
-                CanvasTransformEditor { Layout.fillWidth:true;controller:pane.editor;canvas:trajectoryCanvas }
-                ScientificElementInspector { Layout.fillWidth:true;controller:pane.editor;onElementAdded:pane.layoutEditing=true }
-                TrajectoryStyleInspector { Layout.fillWidth:true;controller:pane.editor }
-                StudioLabel { text:"Trajectory Elements · 轨迹元素";font.bold:true }
-                StudioButton { Layout.fillWidth:true;text:"Add Trajectory Line · 添加轨迹线";enabled:pane.editor.hasResult;onClicked:pane.editor.setShowLine(true) }
-                StudioButton { Layout.fillWidth:true;text:"Add Start · 添加起点";enabled:pane.editor.hasResult;onClicked:pane.editor.setEndpointStyle(false,{enabled:true}) }
-                StudioButton { Layout.fillWidth:true;text:"Add Goal · 添加终点";enabled:pane.editor.hasResult;onClicked:pane.editor.setEndpointStyle(true,{enabled:true}) }
+        TrajectoryTimeline {
+            id: timeline; editor: pane.editor; visible: pane.editor.hasResult; Layout.fillWidth: true; workflowTarget: generateButton
+            onRangeRequested: (begin, end) => {
+                rangeBegin.text = begin.toFixed(3); rangeEnd.text = end.toFixed(3)
+                frameSection.expanded = true
             }
         }
     }
+    Rectangle {
+        Layout.preferredWidth: 320; Layout.fillHeight:true
+        color:appearance.colors.panel;radius:appearance.metrics.panelRadius;border.color:appearance.colors.border
+        StudioLabel {
+            id: inspectorHeading
+            anchors.top:parent.top;anchors.left:parent.left;anchors.right:parent.right;anchors.margins:12
+            text: "Inspector · " + (pane.selectedLayer.name || "Sampling 采样")
+            elide:Text.ElideRight;font.pixelSize:appearance.metrics.section;font.bold:true
+        }
+        StudioScrollView {
+            id: layerInspector
+            objectName: "trajectoryLayerScroll"
+            anchors.top:inspectorHeading.bottom;anchors.bottom:parent.bottom;anchors.left:parent.left;anchors.right:parent.right
+            anchors.margins:12;anchors.topMargin:8;contentWidth:availableWidth;clip:true
+            ColumnLayout {
+                width:layerInspector.availableWidth;spacing:9
+                StudioFavorites { workspace: 3; Layout.fillWidth: true }
+                StudioSection {
+                    id: samplingSection
+                    sectionKey: "trajectory.sampling"; title: "Sampling & Alpha · 采样与不透明度"
+                    Layout.fillWidth: true
+                    enabled: !pane.editor.working
+                StudioComboBox {
+                    id: strategy
+                    Layout.fillWidth: true
+                    model: ["Time Interval · 等时采样", "Frame Count · 固定数量", "Manual · 手动选帧", "Automatic Spacing · 原有间距"]
+                    onActivated: pane.configure()
+                }
+                ColumnLayout {
+                    enabled: strategy.currentIndex === 0
+                    Layout.fillWidth: true
+                    StudioLabel { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Sampling Interval · 采样间隔 s"; color: Math.abs(Number(interval.text)-.5) > .000001 ? appearance.colors.accent : appearance.colors.text }
+                    StudioTextField {
+                        id: interval; objectName: "trajectorySamplingInterval"; text: "0.500"; Layout.fillWidth: true
+                        validator: DoubleValidator { bottom: .1; locale: "C" }
+                        onEditingFinished: pane.configure()
+                        StudioToolTip { visible: interval.hovered; text: "最小 0.1 秒；采用不早于目标时刻的实际跟踪帧，不生成虚构源帧。" }
+                    }
+                }
+                StudioLabel { visible: strategy.currentIndex !== 0; Layout.fillWidth:true; wrapMode:Text.Wrap; color:appearance.colors.secondaryText; text:"Select Time Interval above to adjust the interval.\n选择“等时采样”后调整间隔。" }
+                StudioSlider {
+                    visible: strategy.currentIndex === 0
+                    Layout.fillWidth: true
+                    from: .1; to: 10; stepSize: .1
+                    value: Math.min(10, Number(interval.text))
+                    onMoved: { interval.text = value.toFixed(1); settingsTimer.restart() }
+                }
+                RowLayout {
+                    visible: strategy.currentIndex === 1
+                    StudioLabel { text: "Count（数量）" }
+                    StudioTextField { id: count; text: "12"; Layout.fillWidth: true; validator: IntValidator { bottom: 1; top: 1000000 } onEditingFinished: pane.configure() }
+                }
+                StudioLabel { text: "Alpha · 全局不透明度"; color: Math.abs(opacity.value-.9) > .000001 ? appearance.colors.accent : appearance.colors.text }
+                RowLayout {
+                    StudioSlider { id: opacity; objectName: "trajectoryGlobalAlpha"; from: 0; to: 1; stepSize: .01; value: .9; Layout.fillWidth: true; onMoved: settingsTimer.restart() }
+                    StudioTextField { Layout.preferredWidth: 64; text: (opacity.value*100).toFixed(1); validator: DoubleValidator { bottom:0; top:100; locale:"C" } onEditingFinished: if (acceptableInput) { opacity.value=Number(text)/100; pane.configure() } }
+                }
+                Timer { id: settingsTimer; interval: 60; onTriggered: pane.configure() }
+                    StudioLabel { Layout.fillWidth:true;wrapMode:Text.Wrap;text:"Sampling never invents source frames; minimum 0.1 s. Alpha = global × per-frame.\n最小 0.1 秒，使用实际源帧；最终不透明度＝全局×单帧。";color:appearance.colors.secondaryText;font.pixelSize:appearance.metrics.caption }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    StudioButton {
+                        id: lineSelectButton
+                        Layout.fillWidth: true; text: "Line · 轨迹"
+                        enabled: pane.editor.hasResult
+                        onClicked: { pane.editor.setShowLine(true); pane.selectTrajectoryElement("line") }
+                        StudioToolTip { visible: parent.hovered; text: "Add or select trajectory line · 添加或选中轨迹线，调整颜色、粗细和不透明度。" }
+                    }
+                    StudioButton {
+                        id: startSelectButton
+                        Layout.fillWidth: true; text: "Start · 起点"
+                        enabled: pane.editor.hasResult
+                        onClicked: { pane.editor.setEndpointStyle(false,{enabled:true}); pane.selectTrajectoryElement("start") }
+                        StudioToolTip { visible: parent.hovered; text: "Add or select start marker · 添加或选中起点圆形，独立调整直径与颜色。" }
+                    }
+                    StudioButton {
+                        id: goalSelectButton
+                        Layout.fillWidth: true; text: "Goal · 终点"
+                        enabled: pane.editor.hasResult
+                        onClicked: { pane.editor.setEndpointStyle(true,{enabled:true}); pane.selectTrajectoryElement("goal") }
+                        StudioToolTip { visible: parent.hovered; text: "Add or select goal marker · 添加或选中终点圆形，独立调整直径与颜色。" }
+                    }
+                }
+                StudioLabel {
+                    visible: !pane.editor.hasResult
+                    Layout.fillWidth: true; wrapMode: Text.Wrap; color: appearance.colors.secondaryText
+                    text: "Open video → Preview → Select UAV → Generate.\n打开视频 → 预览 → 框选无人机 → 生成，随后编辑轨迹与起终点。"
+                }
+                TrajectoryStyleInspector { Layout.fillWidth:true;controller:pane.editor;lineEntry:lineSelectButton;markerEntry:startSelectButton }
+                StudioSection {
+                    id: droneSection
+                    sectionKey: "trajectory.drone"; title: "UAV Size · 无人机展示大小"
+                    Layout.fillWidth: true; visible: pane.selectedDrone
+                    StudioNumber {
+                        id: droneSize
+                        label: "Scale · 等比例缩放"; unit: "%"; minimum: 1; maximum: 1000; decimals: 2
+                        value: (pane.selectedSettings.scale ?? 1)*100; defaultValue: 100; showReset: true
+                        onEditingStarted: pane.editor.canvas.beginEdit()
+                        onEdited: value => pane.setDroneScale(value)
+                        onEditingFinished: pane.editor.canvas.endEdit()
+                    }
+                    StudioLabel { Layout.fillWidth:true;wrapMode:Text.Wrap;color:appearance.colors.secondaryText;font.pixelSize:appearance.metrics.caption;text:"Presentation scale only; tracking and physical position remain unchanged.\n仅调整当前前景图层的展示尺寸，不改变跟踪或物理位置数据。" }
+                }
+                CanvasTransformEditor { Layout.fillWidth:true;controller:pane.editor;canvas:trajectoryCanvas;searchWorkspace:3 }
+                ScientificElementInspector { Layout.fillWidth:true;controller:pane.editor;onElementAdded:pane.layoutEditing=true }
+            }
+        }
+    }
+    StudioTarget { key:"trajectory.source";title:"Open Video · 打开拖影视频";keywords:"source import video fixed camera 素材 视频 固定机位";workspace:3;category:"Sources · 素材";target:sourceOpen }
+    StudioTarget {
+        key: "trajectory.sampling"; title: "Sampling Interval · 采样间隔"
+        keywords: "sampling interval time 采样 间隔"; workspace: 3; category: "Sampling · 采样"
+        target: interval; valueText: interval.text + " s"; resettable: true
+        modified: Math.abs(Number(interval.text) - .5) > .000001
+        onResetRequested: { interval.text = "0.500"; pane.configure() }
+        onActivated: samplingSection.expanded = true
+    }
+    StudioTarget {
+        key: "trajectory.alpha"; title: "Alpha · 拖影不透明度"
+        keywords: "alpha opacity transparent 全局 拖影 透明度"; workspace: 3; category: "Sampling · 采样"
+        target: opacity; valueText: (opacity.value * 100).toFixed(1) + "%"; resettable: true
+        modified: Math.abs(opacity.value - .9) > .000001
+        onResetRequested: { opacity.value = .9; pane.configure() }
+        onActivated: samplingSection.expanded = true
+    }
+    StudioTarget { key:"trajectory.drone.size";title:"UAV Size · 无人机大小";keywords:"drone uav size scale 前景 无人机 大小 缩放";workspace:3;category:"UAV Foreground · 无人机前景";target:pane.hasDroneLayer?droneSize:generateButton;onActivated:{pane.selectDrone();droneSection.expanded=true} }
+    StudioTarget { key:"trajectory.preview";title:"Preview · 预览起始帧";keywords:"preview source start 预览 源帧";workspace:3;category:"Workflow · 工作流";target:previewButton }
+    StudioTarget { key:"trajectory.generate";title:"Generate Ghosting · 生成无人机拖影";keywords:"track generate extract foreground 无人机 拖影 提取 生成";workspace:3;category:"Workflow · 工作流";target:generateButton }
+    StudioTarget { key:"trajectory.export";title:"Export · 导出拖影图";keywords:"export png svg pdf tiff output 导出 科研图";workspace:3;category:"Export · 导出";target:exportButton }
+    StudioTarget { key:"trajectory.export.settings";title:"Export Settings · 拖影导出设置";keywords:"export resolution dpi 4k 8k transparent 透明 背景 分辨率 导出";workspace:3;category:"Export · 导出";target:exportScope;onActivated:{pane.exportSettingsVisible=true;exportSection.expanded=true} }
+    StudioTarget { key:"trajectory.background";title:"Background · 背景参考";keywords:"background reference registration clean 背景 配准 参考";workspace:3;category:"Background · 背景";target:backgroundTime;onActivated:backgroundSection.expanded=true }
+    StudioTarget { key:"trajectory.ranges";title:"Excluded Ranges · 多段排除区间";keywords:"exclude range time clip 区间 排除 恢复";workspace:3;category:"Frames & Ranges · 采样帧与区间";target:pane.editor.hasResult?rangesHeading:generateButton;onActivated:frameSection.expanded=true }
+    StudioTarget { key:"trajectory.start";title:"Start Marker · 起点圆形样式";keywords:"start diameter marker 起点 圆形 大小";workspace:3;category:"Trajectory Markers · 起终点";target:startSelectButton;onActivated:pane.selectTrajectoryElement("start") }
+    StudioTarget { key:"trajectory.goal";title:"Goal Marker · 终点圆形样式";keywords:"goal end diameter marker 终点 圆形 大小";workspace:3;category:"Trajectory Markers · 起终点";target:goalSelectButton;onActivated:pane.selectTrajectoryElement("goal") }
 }

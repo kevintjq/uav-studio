@@ -12,6 +12,7 @@ ColumnLayout {
     property var nativeClient: null
     property bool nativeEnabled: false
     property var nativeCoordinator: null
+    signal navigationRequested()
     readonly property bool nativeActive: nativeEnabled && !!nativeClient && nativeClient.connected
     readonly property var chosen: controller.cloudViews.find(view => view.id === selectedId)
                                   ?? controller.cloudViews[0] ?? null
@@ -26,6 +27,11 @@ ColumnLayout {
     readonly property string defaultTarget: "当前位姿 · Default pose"
     property string pendingTarget: chosen?.targetFrame ?? ""
     onChosenChanged: pendingTarget = chosen?.targetFrame ?? ""
+    function editView(key, value) {
+        if (!chosen || nativeActive || controller.loading) return
+        const patch = {}; patch[key] = value
+        controller.setCloudView(chosen.id, patch)
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -40,6 +46,7 @@ ColumnLayout {
             textRole: "label"
         }
         StudioButton {
+            id: addViewButton
             objectName: "viewAdd"
             Layout.minimumWidth: implicitWidth
             text: "添加机位"
@@ -65,6 +72,14 @@ ColumnLayout {
             }
         }
     }
+    StudioLabel {
+        id: viewSelectionGuide
+        Layout.fillWidth: true
+        visible: pane.chosen === null
+        wrapMode: Text.Wrap
+        color: appearance.colors.secondaryText
+        text: "Choose a preset above and add a view to configure its target, point size, colors and background. No data is required.\n先选择预设并添加机位，即可配置跟随目标、点大小、颜色和背景；无需先导入数据。"
+    }
     StudioComboBox {
         objectName: "viewSelection"
         Layout.fillWidth: true
@@ -87,6 +102,7 @@ ColumnLayout {
         color: appearance.colors.secondaryText
     }
     StudioSearchComboBox {
+        id: targetPicker
         objectName: "targetFramePicker"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
@@ -94,7 +110,7 @@ ColumnLayout {
         visible: pane.chosen !== null && !pane.nativeActive
         sourceModel: [pane.defaultTarget].concat(pane.controller.tfFrames)
         selectedText: pane.pendingTarget || pane.defaultTarget
-        onChosen: value => pane.pendingTarget = value === pane.defaultTarget ? "" : value
+        onChosen: value => { pane.pendingTarget = value === pane.defaultTarget ? "" : value; pane.editView("targetFrame", pane.pendingTarget) }
     }
     StudioComboBox {
         id: followMode
@@ -105,6 +121,7 @@ ColumnLayout {
         visible: pane.chosen !== null && !pane.nativeActive
         model: ["预设跟随 · Preset", "仅位置 · Position", "位置与偏航 · Position + Yaw", "完整姿态 · Full Pose"]
         currentIndex: pane.chosen?.followMode ?? 0
+        onActivated: pane.editView("followMode", currentIndex)
     }
     GridLayout {
         Layout.fillWidth: true
@@ -119,6 +136,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: pane.chosen ? ((pane.chosen.width ?? .32) * 100).toFixed(0) : ""
             validator: DoubleValidator { bottom: 12; top: 150; decimals: 2; locale: "C" }
+            onEditingFinished: if (acceptableInput) pane.editView("width", Number(text) / 100)
         }
         StudioLabel { text: "相机缩放" }
         StudioTextField {
@@ -127,6 +145,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: pane.chosen ? (pane.chosen.zoom ?? 1) : ""
             validator: DoubleValidator { bottom: .5; top: 4; decimals: 3; locale: "C" }
+            onEditingFinished: if (acceptableInput) pane.editView("zoom", Number(text))
         }
         StudioLabel { text: "跟随滞后（s）" }
         StudioTextField {
@@ -136,6 +155,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: pane.chosen?.followLag ?? 0
             validator: DoubleValidator { bottom: 0; top: 10; decimals: 3; locale: "C" }
+            onEditingFinished: if (acceptableInput) pane.editView("followLag", Number(text))
         }
         StudioLabel { text: "平滑窗口（s）" }
         StudioTextField {
@@ -145,6 +165,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: pane.chosen?.smoothing ?? 0
             validator: DoubleValidator { bottom: 0; top: 10; decimals: 3; locale: "C" }
+            onEditingFinished: if (acceptableInput) pane.editView("smoothing", Number(text))
         }
         StudioLabel { text: "独立点大小（px）" }
         StudioTextField {
@@ -154,6 +175,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: pane.chosen?.pointSize ?? pane.pointSize
             validator: DoubleValidator { bottom: .25; top: 20; decimals: 2; locale: "C" }
+            onEditingFinished: if (acceptableInput) pane.editView("pointSize", Number(text))
         }
         StudioLabel { text: "点云颜色" }
         StudioTextField {
@@ -164,6 +186,7 @@ ColumnLayout {
             text: pane.chosen?.cloudColor ?? ""
             placeholderText: "#RRGGBB · 留空继承"
             validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
+            onEditingFinished: if (acceptableInput) pane.editView("cloudColor", text)
         }
         StudioLabel { text: "轨迹颜色" }
         StudioTextField {
@@ -174,6 +197,7 @@ ColumnLayout {
             text: pane.chosen?.pathColor ?? ""
             placeholderText: "#RRGGBB · 留空继承"
             validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
+            onEditingFinished: if (acceptableInput) pane.editView("pathColor", text)
         }
         StudioLabel { text: "场景背景" }
         StudioTextField {
@@ -184,6 +208,7 @@ ColumnLayout {
             text: pane.chosen?.viewBackground ?? ""
             placeholderText: "#RRGGBB · 留空继承"
             validator: RegularExpressionValidator { regularExpression: /^(#[0-9a-fA-F]{6})?$/ }
+            onEditingFinished: if (acceptableInput) pane.editView("viewBackground", text)
         }
         StudioCheckBox {
             id: clear
@@ -191,6 +216,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: "透明背景"
             checked: pane.chosen?.transparent ?? false
+            onClicked: pane.editView("transparent", checked)
         }
         StudioCheckBox {
             id: optical
@@ -198,6 +224,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: "Optical Frame"
             checked: pane.chosen?.opticalFrame ?? false
+            onClicked: pane.editView("opticalFrame", checked)
             StudioToolTip { visible: optical.hovered; text: "ROS 光学坐标约定：Z 向前，Y 向下。仅在目标确实使用该约定时启用。" }
         }
         StudioCheckBox {
@@ -206,6 +233,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             text: "显示主点云"
             checked: pane.chosen?.cloudVisible ?? true
+            onClicked: pane.editView("cloudVisible", checked)
         }
     }
     StudioLabel {
@@ -227,6 +255,11 @@ ColumnLayout {
             Layout.maximumWidth: pane.width
             text: modelData.label || modelData.id
             checked: !(pane.chosen?.hiddenDisplays ?? []).includes(displayId)
+            onClicked: {
+                const hidden = (pane.chosen?.hiddenDisplays ?? []).filter(id => id !== displayId)
+                if (!checked) hidden.push(displayId)
+                pane.editView("hiddenDisplays", hidden)
+            }
         }
     }
     Flow {
@@ -249,6 +282,11 @@ ColumnLayout {
                 property string overlayKey: modelData.key
                 text: modelData.label
                 checked: (pane.chosen?.overlays ?? []).includes(overlayKey)
+                onClicked: {
+                    const overlays = (pane.chosen?.overlays ?? []).filter(key => key !== overlayKey)
+                    if (checked) overlays.push(overlayKey)
+                    pane.editView("overlays", overlays)
+                }
             }
         }
     }
@@ -262,7 +300,7 @@ ColumnLayout {
             objectName: "viewApply"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            text: "应用机位设置"
+            text: "Apply All · 应用全部机位设置"
             enabled: !pane.controller.loading && widthField.acceptableInput && zoom.acceptableInput
                      && lag.acceptableInput && smoothing.acceptableInput && points.acceptableInput
                      && cloudColor.acceptableInput && pathColor.acceptableInput && viewBackground.acceptableInput
@@ -299,6 +337,7 @@ ColumnLayout {
         }
     }
     StudioLabel {
+        id: nativeCapabilityLabel
         objectName: "nativeViewCapabilities"
         Layout.fillWidth: true
         visible: pane.nativeActive
@@ -380,5 +419,38 @@ ColumnLayout {
             showPreviewImage: false
             previewExternallyManaged: true
         }
+    }
+    StudioTarget {
+        key: "visual.view.add"; title: "Add View · 添加独立机位"; keywords: "multi view rear follow bird eye 全局 多视角 后方 鸟瞰 画中画"
+        workspace: 0; category: "Multi-view · 多视角"; target: available
+        onActivated: pane.navigationRequested()
+    }
+    StudioTarget {
+        key: "visual.view.target"; title: "Target Frame · 独立机位跟随目标"; keywords: "tf frame 跟随 坐标系"
+        workspace: 0; category: "Multi-view · 多视角"
+        target: pane.nativeActive ? nativeCapabilityLabel : pane.chosen ? targetPicker : viewSelectionGuide
+        valueText: pane.chosen?.targetFrame || pane.defaultTarget
+        onActivated: pane.navigationRequested()
+    }
+    StudioTarget {
+        key: "visual.view.pointSize"; title: "Point Size · 独立机位点大小"; keywords: "pointcloud 点云 大小 像素"
+        workspace: 0; category: "Multi-view · 多视角"
+        target: pane.nativeActive ? nativeCapabilityLabel : pane.chosen ? points : viewSelectionGuide
+        valueText: (pane.chosen?.pointSize ?? pane.pointSize) + " px"
+        resettable: !!pane.chosen && !pane.nativeActive; modified: !!pane.chosen && (pane.chosen.pointSize ?? pane.pointSize) !== pane.pointSize
+        onActivated: pane.navigationRequested()
+        onResetRequested: pane.editView("pointSize", pane.pointSize)
+    }
+    StudioTarget {
+        key: "visual.view.color"; title: "Cloud / Path Color · 机位点云与轨迹颜色"; keywords: "pointcloud path trajectory 点云 轨迹 颜色"
+        workspace: 0; category: "Multi-view · 多视角"
+        target: pane.nativeActive ? nativeCapabilityLabel : pane.chosen ? cloudColor : viewSelectionGuide
+        onActivated: pane.navigationRequested()
+    }
+    StudioTarget {
+        key: "visual.view.background"; title: "View Background · 独立机位背景"; keywords: "transparent transparency alpha 透明 背景"
+        workspace: 0; category: "Multi-view · 多视角"
+        target: pane.nativeActive ? nativeCapabilityLabel : pane.chosen ? viewBackground : viewSelectionGuide
+        onActivated: pane.navigationRequested()
     }
 }

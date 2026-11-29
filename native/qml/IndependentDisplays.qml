@@ -16,7 +16,7 @@ ColumnLayout {
     property bool adding: false
     property var pendingTopic: ({})
     property string topicClass: ""
-    property bool globalOptionsOpen: false
+    property bool globalOptionsOpen: typeof ui !== "undefined" ? ui.sectionExpanded("visual.globalOptions", true) : true
     property bool globalStatusOpen: false
     property var collapsedGroups: ({})
     property var selectedIds: []
@@ -42,6 +42,69 @@ ColumnLayout {
     readonly property int warningCount: rows.filter(row => ["Unsupported", "Type Mismatch", "Decode Error", "Missing TF", "Topic Missing", "No Decoded Data"].includes(row.status)).length
     readonly property bool hasDataSource: !!panel.controller.nativeReplaySource.bag
     spacing: 7
+    onGlobalOptionsOpenChanged: if (typeof ui !== "undefined") ui.setSectionExpanded("visual.globalOptions", globalOptionsOpen)
+
+    function selectForProperty(kinds) {
+        const current = kinds.includes(selection.kind) ? selection : rows.find(row => kinds.includes(row.kind))
+        controller.selectIndependentDisplay(current ? current.id : "")
+        propertySelected(current ? current.id : "")
+    }
+    component DisplayNumber: ColumnLayout {
+        id: numberRow
+        required property string title
+        required property string field
+        required property var kinds
+        required property real defaultValue
+        property real minimum: .1
+        property real maximum: 512
+        property real sliderMaximum: maximum
+        property int decimals: 2
+        property string unit: ""
+        property string keywords: ""
+        property string help: ""
+        readonly property real number: Number(panel.selection[field] ?? defaultValue)
+        Layout.fillWidth: true
+        visible: kinds.includes(panel.selection.kind)
+        spacing: 2
+        RowLayout {
+            Layout.fillWidth: true
+            StudioLabel {
+                Layout.fillWidth: true; text: numberRow.title
+                color: Math.abs(numberRow.number - numberRow.defaultValue) > 1.e-8 ? appearance.colors.accent : appearance.colors.text
+            }
+            StudioButton {
+                text: "↺"; implicitWidth: 28; Accessible.name: "Reset " + numberRow.title + " · 恢复默认值"
+                onClicked: panel.edit(numberRow.field, numberRow.defaultValue)
+                StudioToolTip { visible: parent.hovered; text: "Reset · 恢复默认值: " + numberRow.defaultValue + " " + numberRow.unit }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            StudioSlider {
+                Layout.fillWidth: true; from: numberRow.minimum; to: numberRow.sliderMaximum
+                value: numberRow.number
+                onMoved: panel.edit(numberRow.field, value)
+            }
+            StudioTextField {
+                id: preciseNumber; Layout.preferredWidth: 80
+                text: numberRow.number.toFixed(numberRow.decimals)
+                validator: DoubleValidator { bottom: numberRow.minimum; top: numberRow.maximum; decimals: numberRow.decimals; locale: "C" }
+                onEditingFinished: if (acceptableInput) panel.edit(numberRow.field, Number(text))
+                StudioToolTip { visible: parent.hovered; text: numberRow.help + "\n" + numberRow.minimum + " … " + numberRow.maximum + " " + numberRow.unit }
+            }
+            StudioLabel { visible: numberRow.unit.length > 0; text: numberRow.unit; color: appearance.colors.secondaryText }
+        }
+        StudioTarget {
+            key: "visual.display." + numberRow.field; title: numberRow.title; keywords: numberRow.keywords
+            workspace: 0; category: "Display · 显示 / " + (panel.selection.name || "Select Display · 选择显示")
+            target: numberRow.kinds.includes(panel.selection.kind) ? preciseNumber : displaySelectionGuide
+            enabled: panel.showInspector
+            valueText: numberRow.number.toFixed(numberRow.decimals) + " " + numberRow.unit
+            resettable: !!panel.selection.id; modified: Math.abs(numberRow.number - numberRow.defaultValue) > 1.e-8
+            onActivated: panel.selectForProperty(numberRow.kinds)
+            onResetRequested: panel.edit(numberRow.field, numberRow.defaultValue)
+        }
+    }
 
     onRowsChanged: selectedIds = selectedIds.filter(id => rows.some(row => row.id === id))
     Connections {
@@ -137,10 +200,17 @@ ColumnLayout {
                 onChosen: value => panel.controller.setFixedFrame(value)
             }
             StudioTextField {
+                id: fixedFrameEditor
                 objectName: "independentFixedFrame"; Layout.fillWidth: true
                 text: panel.controller.independentFixedFrame
                 placeholderText: "map · 无数据可提前配置"
                 onEditingFinished: panel.controller.setFixedFrame(text)
+            }
+            StudioTarget {
+                key: "visual.fixedFrame"; title: "Fixed Frame · 固定坐标系"; keywords: "reference frame map odom world 参考坐标 全局坐标"
+                workspace: 0; category: "Global Options · 全局选项"; target: fixedFrameEditor; enabled: panel.showTree
+                valueText: panel.controller.independentFixedFrame
+                onActivated: panel.globalOptionsOpen = true
             }
             StudioLabel { text: "Background Color · 场景背景" }
             StudioTextField {
@@ -268,10 +338,12 @@ ColumnLayout {
 
     ColumnLayout {
         visible: panel.showInspector; Layout.fillWidth: true
-        StudioLabel { text: "Display Inspector · 显示属性"; font.bold: true }
+        StudioLabel { Layout.fillWidth: true; text: "Display · " + (panel.selection.name || "选择显示"); font.bold: true; wrapMode: Text.Wrap }
         StudioLabel {
+            id: displaySelectionGuide
             visible: !panel.selection.id; Layout.fillWidth: true; wrapMode: Text.Wrap
-            text: "Select a Display in the left tree.\n在左侧选择显示实例。"; color: appearance.colors.secondaryText
+            text: "Select a compatible Display in the left tree, or use + Add to create one. Data is not required to configure it.\n在左侧选择适用的 Display，或通过「+ Add · 添加」创建；无数据也可提前配置。"
+            color: appearance.colors.secondaryText
         }
         ColumnLayout {
             visible: !!panel.selection.id; Layout.fillWidth: true
@@ -288,24 +360,39 @@ ColumnLayout {
                 onChosen: value => panel.edit("topic", value)
             }
             StudioTextField {
+                id: topicEditor
                 Layout.fillWidth: true
                 visible: ["cloud","laser","path","marker","position"].indexOf(panel.selection.kind) >= 0
                 text: panel.selection.topic || ""; placeholderText: "/topic"
                 onEditingFinished: panel.edit("topic", text)
             }
+            StudioTarget {
+                key: "visual.display.topic"; title: "Topic · 显示数据话题"; keywords: "ros 数据源 话题 pointcloud path odometry"
+                workspace: 0; category: "Display · 显示"
+                target: ["cloud","laser","path","marker","position"].includes(panel.selection.kind) ? topicEditor : displaySelectionGuide
+                enabled: panel.showInspector
+                valueText: panel.selection.topic || ""
+                onActivated: panel.selectForProperty(["cloud","laser","path","marker","position"])
+            }
             StudioLabel { visible: panel.selection.kind !== "group" && !!panel.selection.supported; text: "Color · 颜色 #RRGGBB" }
-            StudioTextField { Layout.fillWidth: true; visible: panel.selection.kind !== "group" && !!panel.selection.supported; text: panel.selection.color || "#64c9ee"; onEditingFinished: panel.edit("color", text) }
+            StudioTextField { id: displayColor; Layout.fillWidth: true; visible: panel.selection.kind !== "group" && !!panel.selection.supported; text: panel.selection.color || "#64c9ee"; onEditingFinished: panel.edit("color", text) }
+            StudioTarget {
+                key: "visual.display.color"; title: "Color · 显示颜色"; keywords: "pointcloud path trajectory tf 点云 轨迹 颜色"
+                workspace: 0; category: "Display · 显示"
+                target: panel.selection.kind !== "group" && !!panel.selection.supported ? displayColor : displaySelectionGuide
+                enabled: panel.showInspector
+                valueText: panel.selection.color || ""; resettable: !!panel.selection.id
+                modified: !!panel.selection.color && panel.selection.color.toLowerCase() !== "#64c9ee"
+                onActivated: panel.selectForProperty(["cloud","laser","path","marker","position","grid","axes","tf"])
+                onResetRequested: panel.edit("color", "#64c9ee")
+            }
             StudioCheckBox { visible: panel.selection.kind === "marker"; text: "Use Message Color · 使用消息颜色（若存在）"; checked: panel.selection.useMessageColor ?? true; onToggled: panel.edit("useMessageColor", checked) }
             StudioLabel { visible: panel.selection.kind === "cloud"; Layout.fillWidth: true; wrapMode: Text.Wrap; color: appearance.colors.secondaryText; text: "Standalone: uniform color. Native RGB/intensity transformers require the RViz backend.\n独立后端使用统一颜色；原生 RGB / 强度颜色转换需 RViz 后端。"; font.pixelSize: appearance.metrics.caption }
-            StudioLabel { visible: panel.selection.kind !== "group" && !!panel.selection.supported; text: "Alpha · 不透明度" }
-            StudioSlider { Layout.fillWidth: true; visible: panel.selection.kind !== "group" && !!panel.selection.supported; from: 0; to: 1; value: panel.selection.alpha ?? 1; onMoved: panel.edit("alpha", value) }
-            StudioLabel { visible: ["cloud","laser","position","marker"].indexOf(panel.selection.kind) >= 0; text: "Point Size · 点大小（像素）" }
-            StudioTextField { Layout.fillWidth: true; visible: ["cloud","laser","position","marker"].indexOf(panel.selection.kind) >= 0; text: Number(panel.selection.pointSize ?? 3).toFixed(2); validator: DoubleValidator { bottom: .1; top: 512; locale: "C" } onEditingFinished: if (acceptableInput) panel.edit("pointSize", Number(text)) }
-            StudioLabel { visible: ["path","marker","tf","grid","axes"].indexOf(panel.selection.kind) >= 0; text: "Line Width · 线宽（像素）" }
-            StudioTextField { Layout.fillWidth: true; visible: ["path","marker","tf","grid","axes"].indexOf(panel.selection.kind) >= 0; text: Number(panel.selection.lineWidth ?? 2).toFixed(2); validator: DoubleValidator { bottom: .1; top: 512; locale: "C" } onEditingFinished: if (acceptableInput) panel.edit("lineWidth", Number(text)) }
+            DisplayNumber { title: "Alpha · 不透明度"; field: "alpha"; kinds: ["cloud","laser","path","marker","position","grid","axes","tf"]; defaultValue: 1; minimum: 0; maximum: 1; decimals: 3; keywords: "opacity transparency 透明度 点云 轨迹"; help: "Display content opacity · 显示内容不透明度" }
+            DisplayNumber { title: "Point Size · 点大小"; field: "pointSize"; kinds: ["cloud","laser","position","marker"]; defaultValue: 3; sliderMaximum: 20; unit: "px"; keywords: "point cloud laser 点云大小 样式"; help: "Screen-space point size · 屏幕空间点大小" }
+            DisplayNumber { title: "Line Width · 线宽"; field: "lineWidth"; kinds: ["path","marker","tf","grid","axes"]; defaultValue: 2; sliderMaximum: 20; unit: "px"; keywords: "trajectory path tf grid 轨迹粗细 坐标轴"; help: "Actual line width remains limited by the GPU · 实际线宽受 GPU 限制" }
             StudioLabel { visible: ["path","marker","tf","grid","axes"].indexOf(panel.selection.kind) >= 0; Layout.fillWidth: true; wrapMode: Text.Wrap; color: appearance.colors.secondaryText; text: "Effective line width is limited by this GPU's OpenGL support.\n实际线宽受当前 GPU 的 OpenGL 线宽上限限制。"; font.pixelSize: appearance.metrics.caption }
-            StudioLabel { visible: ["cloud","laser","position"].indexOf(panel.selection.kind) >= 0; text: "History · 历史秒数（0=最新消息）" }
-            StudioTextField { Layout.fillWidth: true; visible: ["cloud","laser","position"].indexOf(panel.selection.kind) >= 0; text: Number(panel.selection.historySeconds ?? 0).toFixed(3); validator: DoubleValidator { bottom: 0; top: 86400; locale: "C" } onEditingFinished: if (acceptableInput) panel.edit("historySeconds", Number(text)) }
+            DisplayNumber { title: "Decay Time · 历史点云保留时间"; field: "historySeconds"; kinds: ["cloud","laser","position"]; defaultValue: 0; minimum: 0; maximum: 86400; sliderMaximum: 30; decimals: 3; unit: "s"; keywords: "history decay 历史点云 保留时间 残影"; help: "0 = latest message; use precise input for long history · 0 仅最新消息，长历史使用精确输入" }
             StudioLabel { visible: panel.selection.kind === "grid"; text: "Cell Size · 网格尺寸（米）" }
             StudioTextField { Layout.fillWidth: true; visible: panel.selection.kind === "grid"; text: Number(panel.selection.properties?.["Cell Size"] ?? 1).toString(); onEditingFinished: panel.edit("Cell Size", Number(text)) }
             StudioLabel { visible: panel.selection.kind === "grid"; text: "Plane Cell Count · 网格格数" }
@@ -314,7 +401,11 @@ ColumnLayout {
             StudioTextField { Layout.fillWidth: true; visible: panel.selection.kind === "axes"; text: Number(panel.selection.properties?.Length ?? 1).toString(); onEditingFinished: panel.edit("Length", Number(text)) }
             StudioLabel { Layout.fillWidth: true; wrapMode: Text.Wrap; text: panel.selection.compatibility || ""; color: appearance.colors.secondaryText }
             StudioButton { Layout.fillWidth: true; text: "Remove Display · 删除显示"; onClicked: panel.controller.removeIndependentDisplays([panel.selection.id]) }
-            StudioCheckBox { id: preserved; text: "Original Properties · 查看保留的原始属性" }
+            StudioCheckBox {
+                id: preserved; text: "Advanced · 原始 RViz 属性（保留）"
+                checked: typeof ui !== "undefined" ? ui.sectionExpanded("visual.originalProperties", false) : false
+                onClicked: if (typeof ui !== "undefined") ui.setSectionExpanded("visual.originalProperties", checked)
+            }
             Repeater {
                 model: preserved.checked ? panel.controller.independentDisplayProperties(panel.selection.id || "") : []
                 delegate: ColumnLayout {

@@ -56,13 +56,13 @@ target_include_directories(studio_speed PUBLIC src)
 add_library(trajectory_image STATIC src/trajectory_image.cpp src/trajectory_edits.cpp src/video_reader.cpp)
 target_include_directories(trajectory_image PUBLIC src)
 target_link_libraries(trajectory_image PUBLIC Qt6::Gui canvas_state PRIVATE ${OpenCV_LIBS} FFmpeg::FFmpeg)
-add_library(studio_appearance STATIC src/appearance_manager.cpp src/appearance_manager.h)
+add_library(studio_appearance STATIC src/appearance_manager.cpp src/appearance_manager.h src/ui_navigation.cpp src/ui_navigation.h)
 add_library(still_image STATIC src/still_image_writer.cpp src/frame_export_plan.cpp)
 target_include_directories(still_image PUBLIC src)
 target_link_libraries(still_image PUBLIC Qt6::Gui Qt6::Svg)
 add_library(trajectory_frame_export STATIC src/trajectory_frame_export.cpp)
 target_link_libraries(trajectory_frame_export PUBLIC trajectory_image still_image PRIVATE ${OpenCV_LIBS})
-target_link_libraries(studio_appearance PUBLIC Qt6::Gui)
+target_link_libraries(studio_appearance PUBLIC Qt6::Gui Qt6::Qml)
 target_include_directories(studio_appearance PUBLIC src)
 
 qt_add_executable(UAVStudio WIN32 src/main.cpp src/cloud_view.cpp src/cloud_view.h
@@ -79,7 +79,8 @@ qt_add_resources(UAVStudio "interface" PREFIX "/" FILES qml/Main.qml qml/FlightC
     qml/SynchronizationPane.qml qml/SynchronizationTimeline.qml
     qml/SceneOverlays.qml qml/SceneLayerEditor.qml qml/MarkerTimeline.qml qml/LayoutEditor.qml qml/TrajectoryPane.qml qml/TopicInspector.qml qml/NumericTopicPlot.qml qml/SpeedGauge.qml
     qml/AboutPane.qml qml/CloudInsets.qml qml/CloudInsetEditor.qml qml/MainCameraSettings.qml qml/NativeRvizPanel.qml qml/NativeSceneView.qml qml/NativeViewCoordinator.qml qml/IndependentDisplays.qml qml/TopicBrowser.qml qml/LayerMotionEditor.qml qml/ReplayCanvas.qml qml/EditableCanvas.qml qml/CanvasElement.qml qml/CanvasTransformEditor.qml qml/CanvasLayers.qml qml/SourceBrowser.qml qml/BatchExport.qml qml/TrajectoryTimeline.qml qml/SpeedMeterInspector.qml
-    qml/StudioButton.qml qml/StudioComboBox.qml qml/StudioTextField.qml qml/StudioScrollBar.qml qml/StudioScrollView.qml qml/StudioToolTip.qml qml/StudioCheckBox.qml qml/StudioSlider.qml qml/FrameExportPanel.qml qml/StudioLabel.qml qml/StudioPalette.qml qml/StudioSearchComboBox.qml qml/TrajectoryCanvas.qml qml/TrajectoryStyleInspector.qml qml/ScientificLayers.qml qml/ScientificElementInspector.qml qml/CanvasDeleteShortcut.qml)
+    qml/StudioButton.qml qml/StudioComboBox.qml qml/StudioTextField.qml qml/StudioScrollBar.qml qml/StudioScrollView.qml qml/StudioToolTip.qml qml/StudioCheckBox.qml qml/StudioSlider.qml qml/FrameExportPanel.qml qml/StudioLabel.qml qml/StudioPalette.qml qml/StudioSearchComboBox.qml qml/TrajectoryCanvas.qml qml/TrajectoryStyleInspector.qml qml/ScientificLayers.qml qml/ScientificElementInspector.qml qml/CanvasDeleteShortcut.qml
+    qml/StudioTarget.qml qml/StudioSection.qml qml/StudioNumber.qml qml/StudioFavorites.qml qml/StudioCommandPalette.qml)
 target_link_libraries(UAVStudio PRIVATE replay_data trajectory_image trajectory_frame_export studio_appearance still_image canvas_model studio_speed ${OpenCV_LIBS} Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL Qt6::Concurrent Qt6::Multimedia Qt6::Network)
 if(MSVC)
     target_compile_options(replay_data PRIVATE /utf-8)

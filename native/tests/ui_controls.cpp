@@ -1,4 +1,5 @@
 #include "appearance_manager.h"
+#include "ui_navigation.h"
 #include <QFile>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -26,6 +27,8 @@ public slots:
         qmlRegisterType<NativeReplayTestState>("UAVStudioTest", 1, 0, "NativeReplayTestState");
         engine->rootContext()->setContextProperty("appearance",
             new AppearanceManager(engine, directory_.filePath("appearance.ini")));
+        engine->rootContext()->setContextProperty("ui",
+            new UiNavigation(engine, directory_.filePath("ui.ini")));
         // Feed the actual production MouseArea to the isolated pointer fixture;
         // the test supplies only editor/image metrics, never a copied algorithm.
         QFile trajectoryPane(QStringLiteral(QUICK_TEST_SOURCE_DIR) + "/../../qml/TrajectoryPane.qml");

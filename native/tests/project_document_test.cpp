@@ -174,6 +174,13 @@ Visualization Manager:
             {"cloudVisible", false}, {"cloudColor", "#c1d2e3"}, {"pathColor", "#aabbcc"},
             {"hiddenDisplays", QStringList{"odometry"}}};
         project.setMainView(cameraSettings);
+        project.setMainView({{"zoom", 1.75}});
+        expect(project.mainView().value("zoom").toDouble() == 1.75, "main camera zoom edit must persist");
+        const auto beforeInvalidZoom = project.json();
+        bool invalidZoom = false;
+        try { project.setMainView({{"zoom", 0.}}); }
+        catch (const std::exception &) { invalidZoom = true; }
+        expect(invalidZoom && project.json() == beforeInvalidZoom, "invalid main zoom must be atomic");
         project.addCloudView("rear");
         project.addCloudView("rear");
         const auto firstViewId = project.cloudViews().first().toMap().value("id").toString();

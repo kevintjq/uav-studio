@@ -6,6 +6,7 @@ ColumnLayout {
     id: timeline
     readonly property bool ownsDeleteKey: true
     required property var editor
+    property Item workflowTarget: null
     readonly property real cursor: editor.position
     property real inTime: editor.startTime
     property real outTime: editor.lastTime
@@ -13,6 +14,7 @@ ColumnLayout {
     property real windowSeconds: 10
     readonly property real duration: Math.max(.001, editor.lastTime - editor.startTime)
     readonly property real detailEnd: Math.min(editor.lastTime, windowStart + windowSeconds)
+    signal rangeRequested(real begin, real end)
     spacing: 5
 
     function repaint() { overview.requestPaint(); detail.requestPaint() }
@@ -28,12 +30,34 @@ ColumnLayout {
     }
     Connections { target: appearance; function onChanged() { timeline.repaint() } }
     RowLayout {
+        Layout.fillWidth: true
         StudioLabel { text: "双层时间轴 · " + timeline.editor.sampleCount + " 帧" }
         Item { Layout.fillWidth: true }
         StudioLabel { text: "源时间 " + timeline.cursor.toFixed(3) + " s" }
         StudioButton {
             text: "适应全部"
             onClicked: { timeline.windowStart = timeline.editor.startTime; timeline.windowSeconds = timeline.duration; timeline.repaint() }
+        }
+    }
+    GridLayout {
+        Layout.fillWidth: true
+        columns: width < 500 ? 2 : 4
+        enabled: !timeline.editor.working
+        StudioButton {
+            id: deleteFrames
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            text: "Delete · 删除帧"
+            onClicked: timeline.editor.deleteSelectedFrames()
+            StudioToolTip { visible: parent.hovered; text: "Select filmstrip frames first. Delete and Ctrl+Z are supported. · 先选下方采样帧，可按 Delete 删除、Ctrl+Z 撤销。" }
+        }
+        StudioButton { id: excludeFrames; Layout.fillWidth:true; Layout.minimumWidth:0; text: "Exclude · 排除"; onClicked: timeline.editor.editSelectedFrames(true) }
+        StudioButton { id: restoreFrames; Layout.fillWidth:true; Layout.minimumWidth:0; text: "Restore · 恢复"; onClicked: timeline.editor.editSelectedFrames(false) }
+        StudioButton {
+            id: rangeButton
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            text: "Range · 区间"
+            onClicked: timeline.rangeRequested(timeline.inTime, timeline.outTime)
+            StudioToolTip { visible: parent.hovered; text: "Drag the detail timeline, then send the selection to exclusion settings. · 拖动精细时间轴后，将选区送至排除设置。" }
         }
     }
     Canvas {
@@ -173,4 +197,7 @@ ColumnLayout {
         Keys.onDeletePressed: timeline.editor.deleteSelectedFrames()
     }
     StudioLabel { text: "拖动精细时间轴选择区间 · Ctrl + 滚轮缩放 · Shift / Ctrl 多选 · 缩略图显示提取后的前景"; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    StudioTarget { key:"trajectory.frames.delete";title:"Delete Sample Frames · 删除采样帧";keywords:"sample frame delete remove 单帧 删除 采样";workspace:3;category:"Filmstrip · 胶片带";target:timeline.editor.hasResult?deleteFrames:timeline.workflowTarget }
+    StudioTarget { key:"trajectory.frames.restore";title:"Restore Sample Frames · 恢复采样帧";keywords:"sample frame restore 恢复 排除 单帧";workspace:3;category:"Filmstrip · 胶片带";target:timeline.editor.hasResult?restoreFrames:timeline.workflowTarget }
+    StudioTarget { key:"trajectory.timeline.range";title:"Timeline Range · 时间轴选区";keywords:"timeline range interval exclude 时间轴 区间 排除";workspace:3;category:"Timeline · 时间轴";target:timeline.editor.hasResult?rangeButton:timeline.workflowTarget }
 }

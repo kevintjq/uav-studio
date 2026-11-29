@@ -33,6 +33,7 @@ ColumnLayout {
     signal pasteStyleRequested()
     signal exportElementRequested(string format)
     signal exportCsvRequested()
+    signal navigationRequested()
     spacing: 8
     Layout.fillWidth: true
     onSourceMapChanged: sourceDraft = Object.assign({}, sourceMap)
@@ -72,9 +73,17 @@ ColumnLayout {
     function removeRange(key, index) { const ranges = (settings[key] || []).slice(); ranges.splice(index, 1); editSetting(key, ranges) }
 
     component SectionHeader: StudioButton {
+        id: section
         property bool expanded: false
+        property bool ready: false
+        property string preferenceKey: "speed." + text
         Layout.fillWidth: true
         onClicked: expanded = !expanded
+        Component.onCompleted: {
+            if (typeof ui !== "undefined") expanded = ui.sectionExpanded(preferenceKey, expanded)
+            ready = true
+        }
+        onExpandedChanged: if (ready && typeof ui !== "undefined") ui.setSectionExpanded(preferenceKey, expanded)
         Accessible.description: expanded ? "Collapse section · 收起设置" : "Expand section · 展开设置"
     }
     component NumericSetting: RowLayout {
@@ -85,6 +94,7 @@ ColumnLayout {
         property real maximum: 100000
         property int decimals: 2
         signal edited(real result)
+        property string searchGroup: "Gauge · 量程与仪表"
         Layout.fillWidth: true
         StudioLabel { text: numericRow.label; Layout.fillWidth: true; wrapMode: Text.Wrap }
         StudioTextField {
@@ -94,6 +104,20 @@ ColumnLayout {
             validator: DoubleValidator { bottom: numericRow.minimum; top: numericRow.maximum; locale: "C" }
             Accessible.name: numericRow.label
             onEditingFinished: if (acceptableInput) numericRow.edited(Number(text))
+        }
+        StudioTarget {
+            enabled: !!root.meterId
+            key: "speed.numeric." + numericRow.label.split(" · ")[0]
+            title: numericRow.label; keywords: "speed gauge numeric value 速度 仪表 数值 " + numericRow.label
+            workspace: 2; category: numericRow.searchGroup; target: field
+            valueText: field.text
+            onActivated: {
+                root.navigationRequested()
+                if (numericRow.searchGroup.indexOf("Data Source") === 0) sourceSection.expanded = true
+                else if (numericRow.searchGroup.indexOf("Typography") === 0) typographySection.expanded = true
+                else if (numericRow.searchGroup.indexOf("Appearance") === 0) appearanceSection.expanded = true
+                else { gaugeSection.expanded = true; gaugeGeometry.expanded = true }
+            }
         }
     }
     component InlineColor: RowLayout {
@@ -120,12 +144,25 @@ ColumnLayout {
         color: root.sourceState.error ? root.uiColors.error : root.uiColors.secondaryText
     }
     StudioLabel { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.validationMessage; visible: text.length > 0; color: root.uiColors.error }
+    StudioLabel { text: "Unit / Velocity Mode · 单位与速度类型"; font.bold: true }
+    StudioComboBox {
+        id: unitPicker; objectName: "speed-unit"; Layout.fillWidth: true; model: ["m/s", "km/h"]
+        currentIndex: root.settings.unit === "km/h" ? 1 : 0; onActivated: root.editSetting("unit", currentText)
+        StudioToolTip { visible: parent.hovered; text: "Display units only. Original SI data stays unchanged · 仅转换显示单位，不修改原始速度" }
+    }
+    StudioComboBox {
+        id: velocityMode
+        Layout.fillWidth: true; model: ["3D Speed · 三维合成", "Horizontal · 水平合成", "Vertical · 垂直分量", "X", "Y", "Z", "Custom · 自定义"]
+        readonly property var modes: ["total", "horizontal", "vertical", "x", "y", "z", "custom"]
+        currentIndex: Math.max(0, modes.indexOf(root.setting("mode", "total"))); onActivated: root.editSetting("mode", modes[currentIndex])
+    }
 
     SectionHeader { id: sourceSection; text: "Data Source · 数据来源"; expanded: true }
     ColumnLayout {
         visible: sourceSection.expanded; Layout.fillWidth: true; spacing: 7
         StudioLabel { text: "Topic · 真实录包话题" }
         StudioSearchComboBox {
+            id: topicPicker
             objectName: "speed-topic"; Layout.fillWidth: true
             sourceModel: root.catalog.map(row => row.name + " · " + row.type)
             selectedText: root.sourceDraft.topic ? root.sourceDraft.topic + " · " + (root.sourceDraft.type || root.selectedTopic.type || "") : ""
@@ -171,24 +208,16 @@ ColumnLayout {
         }
         StudioTextField { Layout.fillWidth: true; text: root.sourceDraft.sourceFrame || ""; placeholderText: "Source Frame · 留空使用真实消息 Frame"; onEditingFinished: root.editSource("sourceFrame", text.trim()) }
         StudioTextField { Layout.fillWidth: true; text: root.sourceDraft.targetFrame || ""; placeholderText: "Target Frame · 目标坐标系，需要真实 TF"; onEditingFinished: root.editSource("targetFrame", text.trim()) }
-        NumericSetting { label: "Maximum gap · 最大有效间隔 s"; value: root.sourceDraft.maximumGapSeconds ?? .5; minimum: .001; maximum: 60; decimals: 3; onEdited: result => root.editSource("maximumGapSeconds", result) }
+        NumericSetting { searchGroup:"Data Source · 数据来源";label: "Maximum gap · 最大有效间隔 s"; value: root.sourceDraft.maximumGapSeconds ?? .5; minimum: .001; maximum: 60; decimals: 3; onEdited: result => root.editSource("maximumGapSeconds", result) }
         StudioLabel { Layout.fillWidth: true; wrapMode: Text.Wrap; color: root.uiColors.secondaryText; text: "Missing Frame/TF/data → N/A. Directional modes use the configured axes; position differences are estimated.\n缺少 Frame、TF 或数据时显示 N/A；方向以配置坐标轴为准，位置差分明确为估算。" }
         StudioButton { Layout.fillWidth: true; text: "Apply Source · 应用真实来源"; enabled: root.catalog.length > 0 && !root.sourceState.working; onClicked: { if (!root.sourceDraft.timeBasis) root.editSource("timeBasis", "header"); if (!root.sourceDraft.inputUnit) root.editSource("inputUnit", root.sourceDraft.method === "position-difference" ? "m" : "m/s"); root.applySource() } }
-        StudioComboBox {
-            objectName: "speed-unit"; Layout.fillWidth: true; model: ["m/s", "km/h"]
-            currentIndex: root.settings.unit === "km/h" ? 1 : 0; onActivated: root.editSetting("unit", currentText)
-        }
-        StudioComboBox {
-            Layout.fillWidth: true; model: ["3D Speed · 三维合成", "Horizontal · 水平合成", "Vertical · 垂直分量", "X", "Y", "Z", "Custom · 自定义"]
-            readonly property var modes: ["total", "horizontal", "vertical", "x", "y", "z", "custom"]
-            currentIndex: Math.max(0, modes.indexOf(root.setting("mode", "total"))); onActivated: root.editSetting("mode", modes[currentIndex])
-        }
     }
 
-    SectionHeader { id: statisticsSection; text: "Statistics · 统计区间" }
+    SectionHeader { id: statisticsSection; text: "Statistics · 统计区间"; expanded: true }
     ColumnLayout {
         visible: statisticsSection.expanded; Layout.fillWidth: true
         StudioComboBox {
+            id: statisticsMode
             Layout.fillWidth: true; model: ["Entire Flight · 全程", "Current Clip · 当前剪辑", "Custom Range · 自定义", "Elapsed Time · 已发生", "Multiple Ranges · 多段"]
             readonly property var modes: ["entire", "current_clip", "custom", "elapsed", "multiple"]
             currentIndex: Math.max(0, modes.indexOf(root.setting("statisticsMode", "entire"))); onActivated: root.editSetting("statisticsMode", modes[currentIndex])
@@ -234,7 +263,7 @@ ColumnLayout {
             onActivated: root.presetRequested(presets[currentIndex])
         }
         RowLayout {
-            StudioComboBox { Layout.fillWidth: true; model: ["Auto · 自动量程", "Manual · 手动量程"]; currentIndex: root.settings.rangeMode === "manual" ? 1 : 0; onActivated: root.editSetting("rangeMode", currentIndex ? "manual" : "auto") }
+            StudioComboBox { id: rangeMode;Layout.fillWidth: true; model: ["Auto · 自动量程", "Manual · 手动量程"]; currentIndex: root.settings.rangeMode === "manual" ? 1 : 0; onActivated: root.editSetting("rangeMode", currentIndex ? "manual" : "auto") }
             StudioCheckBox { text: "Lock · 锁定"; checked: root.settings.lockRange ?? false; onToggled: root.editSetting("lockRange", checked) }
         }
         NumericSetting { label: "Minimum · 最小 " + root.setting("unit", "m/s"); value: root.setting("rangeMinimumSI", 0) * root.unitScale; onEdited: result => root.editSetting("rangeMinimumSI", result / root.unitScale) }
@@ -243,6 +272,9 @@ ColumnLayout {
             Layout.fillWidth: true; model: ["Range Preset · 常用物理量程", "0–5 m/s", "0–10 m/s", "0–15 m/s", "0–20 m/s", "0–25 m/s", "0–30 m/s"]
             onActivated: if (currentIndex > 0) root.settingsEdited({ rangeMode: "manual", rangeMinimumSI: 0, rangeMaximumSI: currentIndex * 5 })
         }
+        StudioSection {
+            id: gaugeGeometry
+            sectionKey: "speed.geometry"; title: "Arc / Ticks / Gradient · 圆弧、刻度与渐变"; expanded: false
         Repeater {
             model: [{key:"startAngle",label:"Start · 起始角 °",value:145,min:-720,max:720},{key:"sweepAngle",label:"Sweep · 覆盖角 °",value:250,min:1,max:360},{key:"radius",label:"Radius · 半径",value:202,min:40,max:225},{key:"arcWidth",label:"Arc Width · 圆弧宽度",value:12,min:1,max:50},{key:"majorTickCount",label:"Major ticks · 主刻度段",value:5,min:1,max:20},{key:"minorTickCount",label:"Minor divisions · 次刻度分段",value:4,min:1,max:10},{key:"tickLabelSize",label:"Tick label · 数字字号",value:20,min:6,max:40}]
             delegate: NumericSetting { required property var modelData; label: modelData.label; value: root.style(modelData.key,modelData.value); minimum: modelData.min; maximum: modelData.max; onEdited: result => root.editStyle(modelData.key,result) }
@@ -270,25 +302,26 @@ ColumnLayout {
                 InlineColor { Layout.fillWidth: true; label: "%"; value: gradientRow.modelData.color; onEdited: result => { const values=root.style("gradientStops",[{position:0,color:"#3588ff"},{position:.2,color:"#20d2ee"},{position:.4,color:"#29dc97"},{position:.6,color:"#eee66b"},{position:.8,color:"#ff9d48"},{position:1,color:"#ff535d"}]).slice();values[gradientRow.index]=Object.assign({},values[gradientRow.index],{color:result});root.editStyle("gradientStops",values) } }
             }
         }
+        }
     }
 
     SectionHeader { id: typographySection; text: "Typography · 文字" }
     ColumnLayout {
         visible: typographySection.expanded; Layout.fillWidth: true
         StudioTextField { Layout.fillWidth: true; text: root.style("fontFamily","Segoe UI"); placeholderText: "Font Family · 字体"; onEditingFinished: root.editStyle("fontFamily",text) }
-        NumericSetting { label: "Decimal Places · 小数位"; value: root.style("decimalPlaces",2); minimum:0;maximum:8;decimals:0;onEdited: result => root.editStyle("decimalPlaces",result) }
+        NumericSetting { searchGroup:"Typography · 文字";label: "Decimal Places · 小数位"; value: root.style("decimalPlaces",2); minimum:0;maximum:8;decimals:0;onEdited: result => root.editStyle("decimalPlaces",result) }
         StudioTextField { Layout.fillWidth: true; text: root.style("title","Exp. Traj."); placeholderText:"Title · 标题"; onEditingFinished: root.editStyle("title",text) }
         StudioTextField { Layout.fillWidth: true; text: root.style("subtitle",""); placeholderText:"Subtitle · 副标题"; onEditingFinished: root.editStyle("subtitle",text) }
         StudioCheckBox { text:"Show Unit · 显示单位";checked:root.style("showUnit",true);onToggled:root.editStyle("showUnit",checked) }
         Repeater {
             model:[{key:"currentText",label:"Current · 当前值字号",size:70},{key:"maxText",label:"Maximum · 最大值字号",size:27},{key:"averageText",label:"Average · 平均值字号",size:27},{key:"titleText",label:"Title · 标题字号",size:27}]
-            delegate:NumericSetting {required property var modelData;label:modelData.label;value:(root.styleMap[modelData.key]||{}).fontSize||modelData.size;minimum:4;maximum:160;onEdited:result=>root.editStyle(modelData.key,Object.assign({},root.styleMap[modelData.key]||{},{fontSize:result}))}
+            delegate:NumericSetting {required property var modelData;searchGroup:"Typography · 文字";label:modelData.label;value:(root.styleMap[modelData.key]||{}).fontSize||modelData.size;minimum:4;maximum:160;onEdited:result=>root.editStyle(modelData.key,Object.assign({},root.styleMap[modelData.key]||{},{fontSize:result}))}
         }
         Repeater {
             model:[{key:"textColor",label:"Current · 当前值颜色",color:"#f7fafc"},{key:"maxColor",label:"Maximum · 最大值颜色",color:"#ff8269"},{key:"averageColor",label:"Average · 平均值颜色",color:"#61cfe4"},{key:"titleColor",label:"Title · 标题颜色",color:"#d7e1e9"}]
             delegate:InlineColor {required property var modelData;label:modelData.label;value:root.style(modelData.key,modelData.color);onEdited:result=>root.editStyle(modelData.key,result)}
         }
-        NumericSetting { label:"Outline Width · 描边宽度";value:root.style("outlineWidth",0);minimum:0;maximum:12;onEdited:result=>root.editStyle("outlineWidth",result) }
+        NumericSetting { searchGroup:"Typography · 文字";label:"Outline Width · 描边宽度";value:root.style("outlineWidth",0);minimum:0;maximum:12;onEdited:result=>root.editStyle("outlineWidth",result) }
         InlineColor {label:"Outline · 描边色";value:root.style("outlineColor","#18222c");onEdited:result=>root.editStyle("outlineColor",result)}
         StudioCheckBox {text:"Text Shadow · 文字阴影";checked:root.style("textShadow",true);onToggled:root.editStyle("textShadow",checked)}
     }
@@ -302,12 +335,16 @@ ColumnLayout {
             model:[{key:"backgroundOpacity",label:"Background Opacity · 背景",value:.65},{key:"arcOpacity",label:"Arc Opacity · 圆弧",value:1},{key:"indicatorOpacity",label:"Indicator Opacity · 指示",value:1},{key:"textOpacity",label:"Text Opacity · 文字",value:1},{key:"overallOpacity",label:"Overall Opacity · 整体",value:1}]
             delegate:ColumnLayout {id:opacityRow;required property var modelData;Layout.fillWidth:true;StudioLabel{text:opacityRow.modelData.label}StudioSlider{Layout.fillWidth:true;from:0;to:1;value:root.style(opacityRow.modelData.key,opacityRow.modelData.value);onPressedChanged:pressed?root.controller.canvas?.beginEdit():root.controller.canvas?.endEdit();onMoved:root.editStyle(opacityRow.modelData.key,value)}}
         }
-        NumericSetting{label:"Border Width · 边框宽度";value:root.style("borderWidth",0);minimum:0;maximum:20;onEdited:result=>root.editStyle("borderWidth",result)}
+        NumericSetting{searchGroup:"Appearance · 外观";label:"Border Width · 边框宽度";value:root.style("borderWidth",0);minimum:0;maximum:20;onEdited:result=>root.editStyle("borderWidth",result)}
         InlineColor{label:"Border · 边框";value:root.style("borderColor","#8193a2");onEdited:result=>root.editStyle("borderColor",result)}
-        NumericSetting{label:"Corner Radius · 圆角";value:root.style("cornerRadius",28);minimum:0;maximum:100;onEdited:result=>root.editStyle("cornerRadius",result)}
+        NumericSetting{searchGroup:"Appearance · 外观";label:"Corner Radius · 圆角";value:root.style("cornerRadius",28);minimum:0;maximum:100;onEdited:result=>root.editStyle("cornerRadius",result)}
         StudioCheckBox{text:"Panel Shadow · 面板阴影";checked:root.style("panelShadow",false);onToggled:root.editStyle("panelShadow",checked)}
         StudioLabel{Layout.fillWidth:true;wrapMode:Text.Wrap;color:root.uiColors.secondaryText;text:"Output colours are independent of Light/Dark UI. Presets change appearance only.\n输出配色独立于软件亮暗主题；预设仅改变外观。"}
         RowLayout{StudioButton{text:"Copy Style · 复制";Layout.fillWidth:true;onClicked:root.copyStyleRequested()}StudioButton{text:"Paste · 粘贴";Layout.fillWidth:true;onClicked:root.pasteStyleRequested()}}
         RowLayout{Repeater{model:["PNG","TIFF","SVG","PDF"];delegate:StudioButton{required property string modelData;text:modelData;Layout.fillWidth:true;onClicked:root.exportElementRequested(modelData)}}}
     }
+    StudioTarget { enabled:!!root.meterId;key:"speed.unit";title:"Unit · 速度单位";keywords:"speed velocity unit m/s km/h 速度 单位";workspace:2;category:"Speed Meter · 速度表";target:unitPicker;valueText:unitPicker.currentText;onActivated:root.navigationRequested() }
+    StudioTarget { enabled:!!root.meterId;key:"speed.topic";title:"Speed Topic · 速度话题与消息字段";keywords:"speed topic field source velocity 速度 话题 数据来源 数值 字段";workspace:2;category:"Speed Meter · 数据来源";target:topicPicker;onActivated:{root.navigationRequested();sourceSection.expanded=true} }
+    StudioTarget { enabled:!!root.meterId;key:"speed.statistics";title:"Statistics Range · 速度统计区间";keywords:"speed statistics average maximum time range 速度 统计 区间 平均 最大";workspace:2;category:"Speed Meter · 统计";target:statisticsMode;onActivated:{root.navigationRequested();statisticsSection.expanded=true} }
+    StudioTarget { enabled:!!root.meterId;key:"speed.range";title:"Range · 速度仪表量程";keywords:"auto manual minimum maximum gauge speed 自动 手动 量程 最小 最大 速度";workspace:2;category:"Speed Meter · 量程";target:rangeMode;onActivated:{root.navigationRequested();gaugeSection.expanded=true} }
 }

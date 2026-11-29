@@ -9,6 +9,7 @@
 - [应用、项目、导出及原生CLI指南](../native/README.md)。
 - [v1.0.0核心范围与后续工作](V1_CORE_RELEASE_SCOPE_CN.md)。
 - [v1.1.0时间同步专项需求](V1_1_TIME_SYNC_REQUIREMENTS_CN.md) · [专项验收状态](V1_1_TIME_SYNC_ACCEPTANCE_CN.md)。
+- [v1.1.1交互优化与定向验收](V1_1_1_UX_ACCEPTANCE_CN.md)。
 - [Windows独立后端与可选原生RViz差异](WINDOWS_BACKEND_COMPATIBILITY_CN.md)。
 - [安全同路径覆盖升级](WINDOWS_SAFE_UPGRADE_CN.md) · [更新检测](UPDATE_CHECK_CN.md)。
 - [FAST-LIO / EGO-Planner / SUPER核心生态范围](V1_RVIZ_ECOSYSTEM_SCOPE_CN.md)。

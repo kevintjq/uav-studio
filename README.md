@@ -15,7 +15,7 @@
 <p align="center"><strong><a href="https://github.com/kevintjq/uav-studio/releases/latest">Download the Windows release →</a></strong></p>
 <p align="center"><a href="#overview">Overview</a> · <a href="#features">Features</a> · <a href="#installation">Installation</a> · <a href="#quick-start">Quick Start</a> · <a href="#workspaces">Workspaces</a> · <a href="#gallery">Gallery</a> · <a href="#architecture">Architecture</a> · <a href="#roadmap">Roadmap</a> · <a href="#contact">Contact</a></p>
 
-**[v1.1.0 — Time Synchronization](https://github.com/kevintjq/uav-studio/releases/tag/v1.1.0).** Independent ROS/video previews, named synchronization anchors and source-PTS frame stepping. [v1.0.0](https://github.com/kevintjq/uav-studio/releases/tag/v1.0.0) remains available for rollback.
+**v1.1.1 — UI/UX Navigation.** Contextual controls, bilingual **Ctrl+K** search and pinned parameters across the four workspaces. [Release notes](docs/RELEASE_NOTES_v1.1.1.md). [v1.1.0](https://github.com/kevintjq/uav-studio/releases/tag/v1.1.0) remains available for rollback.
 
 <a id="overview"></a>
 ## Overview
@@ -48,9 +48,11 @@ To build from source, follow the [CMake/dependency guide](native/README.md#from-
 
 1. **Open your data.** Load a ROS1 `.bag` or `.uavstudio` project. Choose the actual point-cloud, pose/TF and speed Topics, then import `.rviz` if available. An empty scene is also editable.
 2. **Arrange the scene.** Configure Displays and TF targets, choose cameras and add independent views. Place video, image, text and gauge layers on the canvas.
-3. **Align and edit.** In the v1.1.0 Synchronization workflow, locate the same event independently in the ROS and video previews, select **Add Anchor**, then **Apply Sync** for linked playback. One anchor sets the offset; two or more estimate linear clock drift and show fitting error. Video Editor inherits the mapping. Trim and split clips, adjust layers and review the timeline.
+3. **Align and edit.** In Synchronization, locate the same event independently in the ROS and video previews, select **Add Anchor**, then **Apply Sync** for linked playback. One anchor sets the offset; two or more estimate linear clock drift and show fitting error. Video Editor inherits the mapping. Trim and split clips, adjust layers and review the timeline.
 4. **Export and save.** Use the camera button or **Ctrl+Shift+E** for stills, or export a video. Save `.uavstudio`, or package the project with its referenced media.
 5. **Create a motion composite.** In Trajectory Studio, choose a short fixed-camera interval, select the UAV, inspect the mask and correct it with Keep/Erase. Adjust samples, trail and endpoints, then export.
+
+Press **Ctrl+K** or click **Search** to find a feature or parameter in English or Chinese. Choose a result to open its workspace and reveal the actual control; use **★** to pin it at the top of that workspace's Inspector. Property groups remember their expanded state. Select a scene object or canvas layer to show its contextual properties.
 
 See the [operation and CLI guide](native/README.md) for detailed controls and the [documentation index](docs/README.md) for timestamps, camera behavior and export limits.
 
@@ -137,7 +139,7 @@ Completed core items describe the scoped workflows, not every possible configura
 <!-- BEGIN PRODUCT METADATA -->
 Maintained by **kevin** · [jq.tong0610@gmail.com](mailto:jq.tong0610@gmail.com)
 
-Source version: **1.1.0** · [GitHub](https://github.com/kevintjq/uav-studio) · [Report an issue](https://github.com/kevintjq/uav-studio/issues/new/choose) · [Releases](https://github.com/kevintjq/uav-studio/releases) · [Roadmap](#roadmap)
+Source version: **1.1.1** · [GitHub](https://github.com/kevintjq/uav-studio) · [Report an issue](https://github.com/kevintjq/uav-studio/issues/new/choose) · [Releases](https://github.com/kevintjq/uav-studio/releases) · [Roadmap](#roadmap)
 <!-- END PRODUCT METADATA -->
 
 Use **About → Check for Updates** for an optional asynchronous release check. For bugs or feature requests, open a GitHub issue with your version, backend and reproduction steps; keep private recordings and sensitive geometry out of public reports.

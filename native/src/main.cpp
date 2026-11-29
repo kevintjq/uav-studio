@@ -5,6 +5,7 @@
 #include "topic_inspector.h"
 #include "trajectory_controller.h"
 #include "appearance_manager.h"
+#include "ui_navigation.h"
 #include "app_info.h"
 #include "update_manager.h"
 #include "appearance_acceptance.h"
@@ -357,9 +358,11 @@ int main(int argc, char **argv)
 
     ReplayController replay;
     NativeRvizClient nativeRviz;
+    UiNavigation ui;
     // The engine owns image providers. Controllers and their worker cleanup
     // still use those providers while being destroyed, so the engine outlives them.
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("ui", &ui);
     auto *trajectoryImages = new PreviewImages;
     auto *movieImages = new MovieImages;
     auto *rosImages = new PreviewImages;
@@ -419,7 +422,12 @@ int main(int argc, char **argv)
         return 1;
     // Stop QML views/decoders before their context controllers. Providers remain
     // owned by the still-live engine until every controller has finished cleanup.
-    const auto closeViews = qScopeGuard([&engine] { qDeleteAll(engine.rootObjects()); });
+    const auto closeViews = qScopeGuard([&engine, &ui] {
+        // Destruction unregisters live controls. Do not rebuild palette/favorite
+        // delegates while their owning QML window is already being destroyed.
+        ui.blockSignals(true);
+        qDeleteAll(engine.rootObjects());
+    });
     // Background network checks only run for an ordinary interactive session.
     // Offline rendering, acceptance tools and smoke tests never need networking.
     if (!batch && !smoke && !layoutSmoke && acceptanceArg < 0)

@@ -17,6 +17,9 @@ ApplicationWindow {
     property alias workspaceIndex: workspace.currentIndex
     property int selectedVideo: 0
     property int sidebarIndex: 0
+    property int previousWorkspace: 0
+    property bool navigationReady: false
+    readonly property var selectedCanvasLayer: replay.canvas.layers.find(row => row.id === replay.canvas.selectedId) || ({})
     property bool visualSynchronization: true
     property url nativeStartupConfig: ""
     // Standalone editing is always available. An optional native runtime is
@@ -32,7 +35,14 @@ ApplicationWindow {
     property string nativeSaveSignature: ""
     property string nativeSaveViewSignature: ""
     property string nativeSaveError: ""
-    Component.onCompleted: { replay.canvas.layoutMode = false; if (automaticNativeBackend) nativeRviz.ensureStarted() }
+    Component.onCompleted: {
+        replay.canvas.layoutMode = false
+        navigationReady = true
+        restoreWorkspaceUi(0)
+        timelineMode = ui.state("timelineMode", 0)
+        if (automaticNativeBackend) nativeRviz.ensureStarted()
+    }
+    onClosing: { rememberWorkspaceUi(workspace.currentIndex); ui.setState("timelineMode", timelineMode) }
     property bool timelineFloating: false
     property int timelineMode: 0
     property var frameOptions: ({})
@@ -68,11 +78,24 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 enabled: !window.exportBusy
                 background: Rectangle { color: appearance.colors.transparent; radius: appearance.metrics.radius }
-                onCurrentIndexChanged: if (currentIndex < 3) { settingsSection.currentIndex = currentIndex === 0 ? 0 : 1; replay.canvas.layoutMode = currentIndex !== 0 }
+                onCurrentIndexChanged: {
+                    if (window.navigationReady) {
+                        window.rememberWorkspaceUi(window.previousWorkspace)
+                        window.restoreWorkspaceUi(currentIndex)
+                        window.previousWorkspace = currentIndex
+                    }
+                    if (currentIndex < 3) replay.canvas.layoutMode = currentIndex !== 0
+                }
                 WorkspaceTab { text: "Visualization\n数据可视化" }
                 WorkspaceTab { text: "Synchronization\n编辑与同步" }
                 WorkspaceTab { text: "Video Editor\n视频剪辑" }
                 WorkspaceTab { text: "Trajectory Studio\n轨迹图生成" }
+            }
+            StudioButton {
+                objectName: "globalSearchButton"
+                text: window.width > 1240 ? "Search · 搜索  Ctrl+K" : "⌕ Ctrl+K"
+                onClicked: commandPalette.open()
+                StudioToolTip { visible: parent.hovered; text: "Find any feature or parameter · 中英文搜索、定位与收藏参数" }
             }
             StudioComboBox {
                 objectName: "appearancePicker"
@@ -100,6 +123,44 @@ ApplicationWindow {
         applicationInfo: appInfo
         updateManager: updater
     }
+    StudioCommandPalette { id: commandPalette; parent: Overlay.overlay; workspace: workspace.currentIndex }
+    Shortcut { sequence: "Ctrl+K"; enabled: !window.exportBusy; onActivated: commandPalette.open() }
+    Connections {
+        target: ui
+        function onNavigateRequested(key) {
+            const entry = ui.entry(key)
+            if (entry.workspace === undefined) return
+            workspace.currentIndex = entry.workspace
+            if (entry.workspace === 1) window.visualSynchronization = key.indexOf("sync.") === 0
+            if (key.indexOf("video.") === 0 || key.indexOf("editor.") === 0) window.sidebarIndex = 2
+            if (key === "visual.fixedFrame") window.sidebarIndex = 0
+            if (key.indexOf("speed.") === 0) {
+                settingsSection.currentIndex = 6
+                if (window.selectedMeter.id) replay.canvas.select(window.selectedMeter.id)
+            }
+        }
+    }
+    function rememberWorkspaceUi(index) {
+        ui.setState("workspace/" + index, {section: settingsSection.currentIndex, sidebar: sidebarIndex,
+            scroll: settingsScroll.contentItem.contentY, visualSync: visualSynchronization})
+    }
+    function restoreWorkspaceUi(index) {
+        const remembered = ui.state("workspace/" + index, {})
+        settingsSection.currentIndex = remembered.section ?? (index === 0 ? 5 : index === 2 ? 8 : 1)
+        sidebarIndex = remembered.sidebar ?? (index === 2 ? 2 : 0)
+        if (index === 1) visualSynchronization = remembered.visualSync ?? true
+        Qt.callLater(() => settingsScroll.contentItem.contentY = remembered.scroll || 0)
+    }
+    function addCanvasElement(kind) {
+        if (kind === "image") { canvasImageDialog.open(); return }
+        const id = replay.canvas.addElement(kind, {name: "Text · 文字", text: "Experiment · 实验"})
+        if (id) window.selectCanvasLayer(id)
+    }
+    function showVideoLayer() {
+        const id = replay.videoLayers[window.selectedVideo]?.id
+        if (id) window.selectCanvasLayer(id)
+        else { window.sidebarIndex = 2; settingsSection.currentIndex = 1 }
+    }
     Window {
         id: timelineWindow; title: "UAV Studio · Floating Timeline"; width: 900; height: Math.max(120, timelineContents.implicitHeight + 24); transientParent: window; flags: Qt.Tool
         visible: window.timelineFloating; color: appearance.colors.panel
@@ -110,6 +171,15 @@ ApplicationWindow {
         return mins.toString().padStart(2, "0") + ":" + (seconds % 60).toFixed(2).padStart(5, "0")
     }
 
+    FileDialog {
+        id: canvasImageDialog
+        title: "Add Image · 添加图片"
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.svg *.webp *.tiff *.bmp)"]
+        onAccepted: {
+            const id = replay.canvas.addElement("image", {source: selectedFile.toString(), name: "Image · 图片"})
+            if (id) window.selectCanvasLayer(id)
+        }
+    }
     FileDialog {
         id: bagDialog
         title: "打开 ROS1 bag"
@@ -154,13 +224,13 @@ ApplicationWindow {
     }
     FileDialog {
         id: projectDialog
-        title: "打开 UAV Studio 项目（兼容旧格式）"
+        title: "Open UAV Studio Project · 打开项目"
         nameFilters: ["UAV Studio 项目 (*.uavstudio)"]
         onAccepted: replay.openProject(selectedFile)
     }
     FileDialog {
         id: saveDialog
-        title: "保存 UAV Studio 项目（兼容旧格式）"
+        title: "Save UAV Studio Project · 保存项目"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "uavstudio"
         nameFilters: ["UAV Studio 项目 (*.uavstudio)"]
@@ -242,7 +312,9 @@ ApplicationWindow {
         if (row.kind === "view" || row.kind === "main") insetEditor.selectedId = id === "main" ? "" : id
         if (!row.scientific && (row.kind === "image" || row.kind === "text")) sceneLayerEditor.selectedId = id
         if (row.kind === "speed") window.selectedMeterId = id
-        settingsSection.currentIndex = !content || row.scientific ? 8 : (row.kind === "main" || row.kind === "view") ? 2 : row.kind === "speed" ? 6 : 1
+        settingsSection.currentIndex = row.kind === "speed" ? 6 : row.scientific ? 8 :
+            row.kind === "video" ? (content ? 1 : 8) :
+            row.kind === "main" || row.kind === "view" ? 2 : 1
         sidebarIndex = 2
         settingsScroll.contentItem.contentY = 0
     }
@@ -437,8 +509,9 @@ ApplicationWindow {
         }
     }
 
-    TrajectoryPane { anchors.fill: parent; anchors.margins: 16; visible: workspace.currentIndex === 3; editor: trajectory }
+    TrajectoryPane { id: trajectoryPane; anchors.fill: parent; anchors.margins: 16; visible: workspace.currentIndex === 3; editor: trajectory }
     SynchronizationPane {
+        id: synchronizationPane
         anchors.fill: parent; anchors.margins: 16
         visible: workspace.currentIndex === 1 && window.visualSynchronization
         enabled: !window.exportBusy
@@ -462,7 +535,7 @@ ApplicationWindow {
                     anchors.fill: parent; anchors.margins: 10; spacing: 8
                     RowLayout {
                         Layout.fillWidth: true
-                        PanelTitle { text: "Scene · 场景"; Layout.fillWidth: true }
+                        PanelTitle { text: workspace.currentIndex === 2 ? "Layers · 图层" : "Scene · 场景"; Layout.fillWidth: true }
                         StudioButton { text: "Data · 数据"; onClicked: settingsSection.currentIndex = 0 }
                     }
                     TabBar {
@@ -572,6 +645,7 @@ ApplicationWindow {
                     StudioButton { text: "📷"; Accessible.name: "Export Frame · 导出当前画面"; onClicked: { window.frameSettingsVisible = true; settingsSection.currentIndex = 3 } StudioToolTip { visible: parent.hovered; text: "Export Frame · 导出当前画面 · Ctrl+Shift+E" } }
                 }
                 Flow {
+                    id: visualTools
                     visible: workspace.currentIndex === 0
                     Layout.fillWidth: true; spacing: 6
                     Repeater {
@@ -608,6 +682,34 @@ ApplicationWindow {
                     StudioButton { visible: window.nativeBackendActive; text: "Tools · 全部工具"; onClicked: { settingsSection.currentIndex = 5; nativeInspector.treeScope = "tools" } }
                     StudioButton { visible: window.nativeBackendActive && nativeInspector.treeScope !== "displays"; text: "Displays · 显示属性"; onClicked: { settingsSection.currentIndex = 5; nativeInspector.treeScope = "displays" } }
                 }
+                Flow {
+                    id: editorTools
+                    visible: workspace.currentIndex === 2
+                    Layout.fillWidth: true; spacing: 5
+                    StudioButton { id: addViewButton; text: "+ View · 视角"; onClicked: { settingsSection.currentIndex = 2; viewAddMenu.popup() } }
+                    Menu {
+                        id: viewAddMenu; palette: StudioPalette {}
+                        Repeater {
+                            model: replay.cameraLabels
+                            delegate: MenuItem {
+                                required property string modelData
+                                required property int index
+                                text: modelData
+                                onTriggered: {
+                                    if (index === 0) replay.restoreMainView()
+                                    else replay.addCloudView(index)
+                                    const view = replay.cloudViews[replay.cloudViews.length - 1]
+                                    if (index !== 0 && view) window.selectCanvasLayer(view.id)
+                                }
+                            }
+                        }
+                    }
+                    StudioButton { id: addVideoButton; text: "+ Video · 视频"; onClicked: videoDialog.open() }
+                    StudioButton { id: addTextButton; text: "+ Text · 文字"; onClicked: window.addCanvasElement("text") }
+                    StudioButton { id: addImageButton; text: "+ Image · 图片"; onClicked: window.addCanvasElement("image") }
+                    StudioButton { id: addMeterButton; text: "+ Speed · 速度表"; onClicked: window.selectCanvasLayer(replay.addSpeedMeter()) }
+                    StudioButton { id: editorExportButton; text: "Export · 导出"; highlighted: true; onClicked: settingsSection.currentIndex = 3 }
+                }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -638,9 +740,9 @@ ApplicationWindow {
                 Caption { text: replay.worldFrame + " · " + Number(replay.pointCount).toLocaleString(Qt.locale(), "f", 0) + " points · " + (replay.demo ? "Demo · 主动演示模式" : replay.nativeReplaySource.bag ? "ROS Recording · 实验记录" : "No Data · 空场景，可预先配置"); Layout.fillWidth: true; elide: Text.ElideRight }
             }
         Rectangle {
-            Layout.preferredWidth: Math.min(280, window.width * .22)
+            Layout.preferredWidth: Math.min(332, window.width * .25)
             Layout.minimumWidth: 216
-            Layout.maximumWidth: 280
+            Layout.maximumWidth: 332
             Layout.fillHeight: true
             color: window.panel
             border.color: window.thin
@@ -652,8 +754,12 @@ ApplicationWindow {
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 12
-                text: "Inspector · 属性"
+                text: "Inspector · " + (settingsSection.currentIndex === 5 ?
+                    (window.nativeBackendActive ? (nativeRviz.selected.name || "Display") : (replay.selectedIndependentDisplay.name || "Display")) :
+                    [1, 6, 8].indexOf(settingsSection.currentIndex) >= 0 && window.selectedCanvasLayer.name ?
+                    window.selectedCanvasLayer.name : ["数据与项目", "视频与图层", "相机", "导出", "原始消息", "显示属性", "速度表", "快捷预设", "画布元素"][settingsSection.currentIndex])
                 font.pixelSize: appearance.metrics.title
+                elide: Text.ElideRight
             }
             StudioComboBox {
                 id: settingsSection
@@ -679,15 +785,23 @@ ApplicationWindow {
                 ColumnLayout {
                     width: settingsScroll.availableWidth
                     spacing: 9
+                    StudioFavorites { workspace: workspace.currentIndex }
 
                     StudioLabel { Layout.fillWidth: true; visible: window.nativeSaveWaiting || window.nativeSaveJob.length > 0; text: window.nativeSaveWaiting ? "Waiting for native cameras · 正在等待原生机位同步后保存…" : "Saving native configuration · 正在保存原生配置…"; wrapMode: Text.Wrap; color: appearance.colors.secondaryText }
                     StudioLabel { Layout.fillWidth: true; visible: window.nativeSaveError.length > 0; text: window.nativeSaveError; wrapMode: Text.Wrap; color: appearance.colors.text }
 
+                    CanvasTransformEditor {
+                        id: canvasTransform
+                        Layout.fillWidth: true
+                        controller: replay; canvas: canvas
+                        visible: [1, 6, 8].indexOf(settingsSection.currentIndex) >= 0
+                        onNavigationRequested: { settingsSection.currentIndex = 8; window.sidebarIndex = 2 }
+                    }
                     ColumnLayout {
                         visible: settingsSection.currentIndex === 8
                         Layout.fillWidth: true
-                        CanvasTransformEditor { Layout.fillWidth: true; controller: replay; canvas: canvas }
                         ScientificElementInspector { Layout.fillWidth:true;controller:replay }
+                        StudioButton { visible: window.selectedCanvasLayer.kind === "video"; text: "Trim / Split · 裁剪与分割"; Layout.fillWidth: true; onClicked: settingsSection.currentIndex = 1 }
                         StudioButton { Layout.fillWidth: true; text: "Content / Timing · 内容与时间"; enabled: replay.canvas.selectedId.length > 0; onClicked: window.selectCanvasLayer(replay.canvas.selectedId, true) }
                     }
                     TopicInspector {
@@ -732,6 +846,7 @@ ApplicationWindow {
                         Layout.preferredHeight: 640
                         controller: replay
                         showTree: false
+                        onPropertySelected: id => settingsSection.currentIndex = 5
                     }
 
                     FrameExportPanel {
@@ -903,6 +1018,7 @@ ApplicationWindow {
                                 {key: "scan", label: "当前扫描"}
                             ]
                             delegate: StudioCheckBox {
+                                id: planningToggle
                                 required property var modelData
                                 readonly property var plannerLayer: replay.planningLayers[modelData.key]
                                 visible: plannerLayer !== undefined
@@ -910,6 +1026,14 @@ ApplicationWindow {
                                 text: modelData.label
                                 onClicked: replay.setPlanningLayerEnabled(modelData.key, checked)
                                 StudioToolTip { visible: parent.hovered; text: parent.plannerLayer?.topic ?? "" }
+                                StudioTarget {
+                                    enabled: planningToggle.plannerLayer !== undefined
+                                    key: "visual.planning." + planningToggle.modelData.key
+                                    title: planningToggle.modelData.label
+                                    keywords: "planning corridor camera lidar radar fov 规划 走廊 相机 雷达 视场"
+                                    workspace: 0; category: "Scene · 场景"; target: planningToggle
+                                    onActivated: settingsSection.currentIndex = 7
+                                }
                             }
                         }
                         StudioButton {
@@ -1047,6 +1171,7 @@ ApplicationWindow {
                             id: sceneLayerEditor
                             Layout.fillWidth: true
                             controller: replay
+                            onNavigationRequested: settingsSection.currentIndex = 1
                         }
                     }
                     ColumnLayout {
@@ -1066,6 +1191,7 @@ ApplicationWindow {
                             showConnection: false
                             showPreview: false
                             showPreviewImage: false
+                            onPropertySelected: id => settingsSection.currentIndex = 2
                         }
                         Caption {
                             visible: nativeRviz.connected
@@ -1094,6 +1220,7 @@ ApplicationWindow {
                             Layout.minimumWidth: 0
                             Layout.maximumWidth: parent.width
                             controller: replay
+                            onNavigationRequested: { settingsSection.currentIndex = 2; insetEditor.selectedId = "" }
                         }
                         StudioCheckBox {
                             text: "显示已飞轨迹"
@@ -1134,6 +1261,7 @@ ApplicationWindow {
                             nativeClient: nativeRviz
                             nativeEnabled: window.nativeBackendActive
                             nativeCoordinator: canvas.nativeViewCoordinator
+                            onNavigationRequested: settingsSection.currentIndex = 2
                         }
                         LayerMotionEditor {
                             Layout.fillWidth: true
@@ -1156,6 +1284,7 @@ ApplicationWindow {
                         }
                         StudioLabel { Layout.fillWidth: true; wrapMode: Text.Wrap; text: window.meterExportMessage; visible: text.length > 0 }
                         SpeedMeterInspector {
+                            onNavigationRequested: settingsSection.currentIndex = 6
                             Layout.fillWidth: true
                             visible: !!window.selectedMeter.id
                             controller: replay
@@ -1398,4 +1527,18 @@ ApplicationWindow {
             StudioButton { text: "取消导出"; onClicked: frameBatch.active ? frameBatch.cancel() : movie.cancel() }
         }
     }
+    StudioTarget { key:"video.add.view";title:"Add View · 添加三维视角";keywords:"view camera multiview pip 多视角 画中画 机位";workspace:2;category:"Add · 添加";target:addViewButton }
+    StudioTarget { key:"video.add.video";title:"Add Video · 添加实拍视频";keywords:"import source video 素材 导入 视频";workspace:2;category:"Add · 添加";target:addVideoButton }
+    StudioTarget { key:"video.add.text";title:"Add Text · 添加文字";keywords:"text title subtitle annotation 文字 标题 字幕 科研标注";workspace:2;category:"Add · 添加";target:addTextButton }
+    StudioTarget { key:"video.add.image";title:"Add Image · 添加图片";keywords:"image logo picture png svg 图片 标志";workspace:2;category:"Add · 添加";target:addImageButton }
+    StudioTarget { key:"video.add.speed";title:"Speed Meter · 添加速度表";keywords:"speed gauge velocity topic unit statistics 速度 仪表盘 单位 量程 统计 话题";workspace:2;category:"Add · 添加";target:addMeterButton;onActivated:settingsSection.currentIndex=6 }
+    StudioTarget { key:"video.export";title:"Export Video · 导出视频";keywords:"export mp4 h264 4k 8k 视频 导出 分辨率";workspace:2;category:"Export · 导出";target:editorExportButton;onActivated:settingsSection.currentIndex=3 }
+    StudioTarget { key:"video.trim";title:"Trim / Split · 裁剪分割视频";keywords:"trim split cut clip 裁剪 分割 片段 偏移";workspace:2;category:"Timeline · 时间轴";target:trimIn;onActivated:{window.showVideoLayer();settingsSection.currentIndex=1} }
+    StudioTarget { key:"video.layers";title:"Layers · 图层管理";keywords:"layers order hide remove lock rename delete 图层 排序 删除 锁定 复制";workspace:2;category:"Layers · 图层";target:sidebarTabs;onActivated:window.sidebarIndex=2 }
+    StudioTarget { key:"video.timeline";title:"Timeline · 视频时间轴";keywords:"timeline clip keyframe 时间轴 片段 关键帧";workspace:2;category:"Timeline · 时间轴";target:timelinePanel;onActivated:{window.timelineMode=0;window.timelineFloating=false} }
+    StudioTarget { key:"visual.topics";title:"Topic Browser · 全部话题浏览";keywords:"topic message field ros 话题 消息 字段";workspace:0;category:"Topics · 话题";target:sidebarTabs;onActivated:window.sidebarIndex=1 }
+    StudioTarget { key:"visual.displays";title:"Displays · 显示对象管理";keywords:"display add remove rename duplicate 显示 添加 删除 属性";workspace:0;category:"Displays · 显示";target:sidebarTabs;onActivated:{window.sidebarIndex=0;settingsSection.currentIndex=5} }
+    StudioTarget { key:"visual.camera.presets";title:"Camera Views · 全局、跟随与鸟瞰";keywords:"orbit global tf follow rear overhead bird view 相机 全局 跟随 后方 鸟瞰";workspace:0;category:"Camera · 相机";target:visualTools;onActivated:settingsSection.currentIndex=2 }
+    StudioTarget { key:"visual.scene";title:"Scene / Topics / FOV · 场景话题与视场";keywords:"planning corridor camera lidar radar fov scan 规划 走廊 相机 雷达 视场 扫描";workspace:0;category:"Scene · 场景";target:settingsSection;onActivated:settingsSection.currentIndex=7 }
+    StudioTarget { key:"video.still";title:"Export Frame · 导出当前画面";keywords:"frame png tiff pdf svg export 单帧 图片 透明 导出";workspace:2;category:"Export · 导出";target:framePanel;onActivated:{settingsSection.currentIndex=3;window.frameSettingsVisible=true} }
 }

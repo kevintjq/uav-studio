@@ -117,4 +117,57 @@ TestCase {
                 verify(child.x + child.width <= inspectorPane.width + 1, "Inspector child overflows panel")
         }
     }
+    Component {
+        id: navigationFixture
+        Item {
+            id: fixture
+            width: 440; height: 320
+            property int navigations: 0
+            property real value: .5
+            StudioSection {
+                id: section
+                objectName: "testDiscoverySection"
+                width: 420; sectionKey: "test.discovery"; title: "Advanced · 高级"; expanded: false
+                StudioNumber {
+                    id: parameter
+                    objectName: "testDiscoveryNumber"
+                    label: "Alpha · 透明度"; value: fixture.value
+                    minimum: 0; maximum: 1; decimals: 3; defaultValue: 1; showReset: true
+                    onEdited: result => fixture.value = result
+                }
+            }
+            StudioTarget {
+                key: "test.discovery.opacity"; title: "Alpha · 验证透明度"; keywords: "opacity transparent 历史点云"; workspace: 0
+                category: "Test · 验证"; target: parameter; resettable: true; modified: section.parent.value !== 1
+                valueText: String(section.parent.value)
+                onActivated: { section.expanded = true; ++section.parent.navigations }
+                onResetRequested: section.parent.value = 1
+            }
+        }
+    }
+    function test_discoveryNavigationFavoritesAndState() {
+        ui.setSectionExpanded("test.discovery", false)
+        if (ui.isFavorite("test.discovery.opacity")) ui.toggleFavorite("test.discovery.opacity")
+        const item = createTemporaryObject(navigationFixture, suite)
+        verify(item !== null)
+        const section = findChild(item, "testDiscoverySection")
+        compare(section.expanded, false)
+        compare(ui.search("验证透明度", 0).length, 1)
+        compare(ui.search("opacity", 0).filter(e => e.key === "test.discovery.opacity").length, 1)
+        compare(ui.search("历史点云", 0).filter(e => e.key === "test.discovery.opacity").length, 1)
+        ui.requestNavigation("test.discovery.opacity")
+        tryCompare(section, "expanded", true)
+        compare(item.navigations, 1)
+        compare(ui.sectionExpanded("test.discovery", false), true)
+        ui.toggleFavorite("test.discovery.opacity")
+        verify(ui.isFavorite("test.discovery.opacity"))
+        verify(ui.search("验证透明度", 0)[0].favorite)
+        ui.requestReset("test.discovery.opacity")
+        compare(item.value, 1)
+        section.expanded = false
+        compare(ui.sectionExpanded("test.discovery", true), false)
+        ui.toggleFavorite("test.discovery.opacity")
+        ui.setState("test.state", {section: 3, scroll: 42})
+        compare(ui.state("test.state", {}).scroll, 42)
+    }
 }

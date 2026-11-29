@@ -15,7 +15,7 @@
 <p align="center"><strong><a href="https://github.com/kevintjq/uav-studio/releases/latest">下载 Windows 正式版 →</a></strong></p>
 <p align="center"><a href="#overview">简介</a> · <a href="#features">功能</a> · <a href="#installation">下载安装</a> · <a href="#quick-start">快速开始</a> · <a href="#workspaces">四大工作区</a> · <a href="#gallery">运行截图</a> · <a href="#architecture">架构</a> · <a href="#roadmap">后续计划</a> · <a href="#contact">联系与更新</a></p>
 
-**[v1.1.0 — 时间同步专项](https://github.com/kevintjq/uav-studio/releases/tag/v1.1.0)。** ROS/视频独立预览、命名同步锚点及源 PTS 逐帧定位。[v1.0.0](https://github.com/kevintjq/uav-studio/releases/tag/v1.0.0) 继续保留用于回退。
+**v1.1.1 — 全局交互体验优化。** 四工作区常用参数前置、上下文属性、中英文 **Ctrl+K** 搜索与参数收藏。见[发行说明](docs/RELEASE_NOTES_v1.1.1.md)。[v1.1.0](https://github.com/kevintjq/uav-studio/releases/tag/v1.1.0) 继续保留用于回退。
 
 <a id="overview"></a>
 ## 简介
@@ -48,9 +48,11 @@ Windows 独立功能不要求 Python、ROS 或 WSL。可选原生 RViz 使用独
 
 1. **打开数据。** 载入 ROS1 `.bag` 或 `.uavstudio` 项目，选择实际点云、位姿/TF 与速度 Topic；有 `.rviz` 时直接导入。无数据场景也可编辑。
 2. **安排场景。** 设置 Display 属性和 TF 目标，选择相机并添加独立视角；在画布上放置视频、图片、文字与速度表。
-3. **对齐并剪辑。** 在 v1.1.0 Synchronization 流程中，分别在 ROS 和视频预览定位同一事件，点击 **Add Anchor**，再用 **Apply Sync** 进入联动播放。一个锚点设置偏移，两个及以上估计线性时钟漂移并显示拟合误差；Video Editor 自动继承映射。裁剪、分割片段，调整图层并检查时间轴。
+3. **对齐并剪辑。** 在 Synchronization 中，分别在 ROS 和视频预览定位同一事件，点击 **Add Anchor**，再用 **Apply Sync** 进入联动播放。一个锚点设置偏移，两个及以上估计线性时钟漂移并显示拟合误差；Video Editor 自动继承映射。裁剪、分割片段，调整图层并检查时间轴。
 4. **导出与保存。** 点击相机按钮或按 **Ctrl+Shift+E** 导出图片，也可导出视频。保存 `.uavstudio`，或将项目与引用素材一起打包。
 5. **制作拖影。** 在 Trajectory Studio 选择固定机位的短时间区间，框选无人机，检查 mask 并用 Keep/Erase 修边。调整采样、轨迹和端点后导出。
+
+按 **Ctrl+K** 或点击顶部 **Search · 搜索**，用中英文查找功能和参数。选择结果会切换工作区并定位实际控件；点击 **★** 可将其收藏到该工作区 Inspector 顶部。属性分组会记忆展开状态。选择场景对象或画布图层后，右侧自动显示对应属性。
 
 详细控件和 CLI 用法见[操作指南](native/README.md)；时间戳、相机行为与导出限制见[文档索引](docs/README.md)。
 
@@ -137,7 +139,7 @@ Video Editor 与 Trajectory Studio 共用画布、变换、选择、撤销和渲
 <!-- BEGIN PRODUCT METADATA -->
 开发者：**kevin** · [jq.tong0610@gmail.com](mailto:jq.tong0610@gmail.com)
 
-源码版本：**1.1.0** · [GitHub](https://github.com/kevintjq/uav-studio) · [问题反馈](https://github.com/kevintjq/uav-studio/issues/new/choose) · [发行与更新](https://github.com/kevintjq/uav-studio/releases) · [更新路线图](#roadmap)
+源码版本：**1.1.1** · [GitHub](https://github.com/kevintjq/uav-studio) · [问题反馈](https://github.com/kevintjq/uav-studio/issues/new/choose) · [发行与更新](https://github.com/kevintjq/uav-studio/releases) · [更新路线图](#roadmap)
 <!-- END PRODUCT METADATA -->
 
 通过 **About → Check for Updates** 可选择异步检查发行版。问题或建议请提交 GitHub Issue，注明版本、后端和复现步骤；不要公开私人录包或敏感实验几何。

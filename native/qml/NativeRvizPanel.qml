@@ -80,6 +80,80 @@ Item {
                     return selected
         return ({})
     }
+    // Index real recursive Property nodes, including collapsed descendants.
+    // Values, constraints and editors remain those reported by the RViz plugin.
+    readonly property var indexedProperties: {
+        const result = [], visited = {}
+        function walk(node, scope, displayId, displayName, viewId) {
+            if (!node || visited[node.id] || node.hidden) return
+            visited[node.id] = true
+            if (node.plugin_class) { displayId = node.id; displayName = node.name || node.plugin_class }
+            result.push(Object.assign({}, node, {scope: scope, ownerId: displayId,
+                ownerName: displayName, cameraId: viewId,
+                searchPath: JSON.stringify(node.path || [{name:node.name, occurrence:0}])}))
+            for (const child of node.children || []) walk(child, scope, displayId, displayName, viewId)
+        }
+        for (const row of client.properties) {
+            if (row.depth !== 0) continue
+            const scope = nativeRootScope(row), viewId = row.view_id || (scope === "views" ? "main" : "")
+            if ((treeScope === "all" || scope === treeScope)
+                && (!viewIdFilter.length || scope === "views" && viewId === viewIdFilter))
+                walk(row, scope, "", "", viewId)
+        }
+        return result
+    }
+    readonly property var commonProperties: {
+        const current = indexedProperties.find(row => row.id === selection.id)
+        if (!current) return []
+        // Overview controls belong to the selected object or group. When a
+        // concrete value is selected, show its exact native editor directly
+        // instead of repeating the object's other values above long help.
+        const objectSelection = !!selection.plugin_class
+            || /(ViewController|ViewControllerContainer|DisplayGroup)$/.test(selection.native_type || "")
+            || !selection.editable && (selection.children || []).length > 0
+        if (!objectSelection) return []
+        return indexedProperties.filter(row => row.editable && !row.read_only
+            && (current.scope === "views" ? row.scope === "views" && row.cameraId === current.cameraId
+                : current.ownerId ? row.ownerId === current.ownerId
+                : row.scope === current.scope && !row.ownerId)
+            && /^(Topic|Color|Alpha|Style|Size \(Pixels\)|Size \(m\)|Decay Time|Line Width|Scale|Show Names|Show Axes|Show Arrows|Length|Width|Radius|Distance|Pitch|Yaw|FOV|Near Clip Distance|Fixed Frame)$/i.test(row.name || ""))
+    }
+    property var editedProperties: ({})
+    function propertyKeywords(node) {
+        const aliases = {
+            "Decay Time": "history 历史点云 保留时间 衰减",
+            "Alpha": "opacity transparency 透明度 不透明度",
+            "Color": "颜色 点云 轨迹",
+            "Size (Pixels)": "point size 点云大小 像素",
+            "Size (m)": "point size 点大小 米",
+            "Line Width": "trajectory width 轨迹线宽 粗细",
+            "Topic": "ros 数据源 话题",
+            "Fixed Frame": "reference frame 固定坐标系 全局坐标",
+            "Scale": "tf scale 坐标轴 大小 比例",
+            "Show Names": "tf name 坐标系 名称",
+            "Distance": "follow distance 跟随距离",
+            "Pitch": "camera angle 俯仰 相机角度",
+            "Yaw": "camera angle 偏航 相机角度",
+            "FOV": "field of view 相机视场角"
+        }
+        return (aliases[node.name] || "") + " " + (node.ownerName || "") + " " + (node.native_type || "")
+    }
+    function writeQuickProperty(node, text) {
+        let value = text
+        try {
+            if (["int", "float", "double"].includes(node.value_type)) {
+                if (!String(text).trim().length) throw new Error("Enter a number · 请输入数值")
+                value = Number(text)
+                if (!Number.isFinite(value) || node.value_type === "int" && !Number.isInteger(value)
+                    || node.minimum !== undefined && value < node.minimum
+                    || node.maximum !== undefined && value > node.maximum)
+                    throw new Error("Outside native property range · 超出原生属性合法范围")
+            }
+            root.editError = ""
+            const changes = Object.assign({}, editedProperties); changes[node.id] = true; editedProperties = changes
+            client.setPropertyValue(node.id, value)
+        } catch (error) { root.editError = String(error.message) }
+    }
     readonly property string topicType: {
         const entry = client.topics.find(t => t.name === selectedTopic)
         return entry ? entry.type : ""
@@ -101,6 +175,36 @@ Item {
         for (const child of node.children || [])
             if (containsNativeId(child, id)) return true
         return false
+    }
+    function nativePathTo(node, id, ancestors) {
+        const path = ancestors.concat([node.id])
+        if (node.id === id) return path
+        for (const child of node.children || []) {
+            const found = nativePathTo(child, id, path)
+            if (found) return found
+        }
+        return null
+    }
+    function revealNativeProperty(id) {
+        // A local tree filter can hide the real node. Clear it before opening
+        // each ancestor so both the original tree and Inspector agree.
+        root.client.search = ""
+        let path = null
+        for (const row of root.client.properties) {
+            if (row.depth === 0) path = nativePathTo(row, id, [])
+            if (path) break
+        }
+        for (const ancestor of (path || []).slice(0, -1)) {
+            const row = root.client.properties.find(node => node.id === ancestor)
+            if (row && !row.expanded && (row.children || []).length)
+                root.client.toggleExpanded(ancestor)
+        }
+        root.client.select(id)
+        root.propertySelected(id)
+        Qt.callLater(() => {
+            const index = root.scopedProperties.findIndex(row => row.id === id)
+            if (root.showTree && index >= 0) tree.positionViewAtIndex(index, ListView.Contain)
+        })
     }
     function scopeHeading(scope) {
         if (scope === "displays") return "Displays · 原生显示"
@@ -213,6 +317,23 @@ Item {
             root.editError = ""
             client.setPropertyValue(item.id, value)
         } catch (error) { root.editError = String(error.message) }
+    }
+
+    Repeater {
+        model: root.showInspector ? root.indexedProperties : []
+        delegate: StudioTarget {
+            required property var modelData
+            key: "visual.native." + root.treeScope + "." + (root.viewIdFilter || "all") + "." + (modelData.cameraId || "scene") + "." + modelData.searchPath
+            title: modelData.name || root.scopeHeading(modelData.scope)
+            keywords: root.propertyKeywords(modelData) + " " + (modelData.description || "")
+            workspace: 0
+            category: root.scopeHeading(modelData.scope) + (modelData.ownerName ? " / " + modelData.ownerName : "")
+            target: root.selection.value_type === "bool" ? nativeBooleanEditor
+                : root.selection.options_available ? nativeOptionsEditor
+                : root.selection.editable ? propertyEditor : selectedPropertyTitle
+            valueText: root.formattedValue(modelData.value)
+            onActivated: root.revealNativeProperty(modelData.id)
+        }
     }
 
     Connections {
@@ -455,8 +576,86 @@ Item {
             visible: root.showInspector
             Layout.fillWidth: true
             spacing: 6
-            StudioLabel { text: "Inspector · 原生属性检查器"; font.bold: true }
-            StudioLabel { Layout.fillWidth: true; text: root.selection.name || "Select a native property · 选择原生属性"; wrapMode: Text.Wrap }
+            StudioLabel { id: nativeInspectorTitle; text: "Native Inspector · " + (root.commonProperties[0]?.ownerName || root.selection.name || "选择原生属性"); Layout.fillWidth: true; wrapMode: Text.Wrap; font.bold: true }
+            StudioSection {
+                title: "Common Properties · 常用原生属性"
+                sectionKey: "visual.native.common." + root.treeScope
+                Layout.fillWidth: true
+                visible: root.commonProperties.length > 0
+                Repeater {
+                    model: root.commonProperties
+                    delegate: ColumnLayout {
+                        id: quickProperty
+                        required property var modelData
+                        readonly property var node: root.selection.id === modelData.id ? root.selection : modelData
+                        readonly property bool writable: root.client.connected && !root.client.busy && !!node.editable && !!node.enabled && !node.read_only
+                        readonly property bool numeric: ["int", "float", "double"].includes(node.value_type)
+                        readonly property real sliderMinimum: !numeric || node.minimum === undefined ? 0 : Number(node.minimum)
+                        readonly property real sliderMaximum: !numeric ? 1 : Math.min(node.maximum === undefined ? Infinity : Number(node.maximum),
+                            Math.max(sliderMinimum, Number(node.value), node.name === "Alpha" ? 1 : node.name === "Distance" ? 100 : 30))
+                        Layout.fillWidth: true; spacing: 2
+                        RowLayout {
+                            Layout.fillWidth: true
+                            StudioLabel {
+                                Layout.fillWidth: true
+                                text: quickProperty.node.name
+                                color: root.editedProperties[quickProperty.node.id] ? appearance.colors.accent : appearance.colors.text
+                            }
+                            StudioButton {
+                                text: "…"; implicitWidth: 28
+                                Accessible.name: "Inspect " + quickProperty.node.name + " · 完整原生属性"
+                                onClicked: root.revealNativeProperty(quickProperty.node.id)
+                                StudioToolTip { visible: parent.hovered; text: quickProperty.node.description || quickProperty.node.native_type }
+                            }
+                        }
+                        StudioCheckBox {
+                            visible: quickProperty.node.value_type === "bool"
+                            text: quickProperty.node.name; checked: quickProperty.node.value === true
+                            enabled: quickProperty.writable
+                            onClicked: root.writeQuickProperty(quickProperty.node, checked)
+                        }
+                        StudioSearchComboBox {
+                            visible: !!quickProperty.node.options_available && (quickProperty.node.options || []).length > 0
+                            Layout.fillWidth: true
+                            sourceModel: quickProperty.node.options || []
+                            selectedText: String(quickProperty.node.value ?? "")
+                            enabled: quickProperty.writable
+                            onChosen: value => root.writeQuickProperty(quickProperty.node, value)
+                        }
+                        StudioButton {
+                            visible: !!quickProperty.node.options_available && !(quickProperty.node.options || []).length
+                            Layout.fillWidth: true
+                            text: root.formattedValue(quickProperty.node.value) + "  ▾"
+                            enabled: quickProperty.writable
+                            onClicked: root.revealNativeProperty(quickProperty.node.id)
+                            StudioToolTip { visible: parent.hovered; text: "Load this plugin's current options below · 在下方显示此插件提供的实际选项" }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: quickProperty.node.value_type !== "bool" && !quickProperty.node.options_available
+                            StudioSlider {
+                                Layout.fillWidth: true
+                                visible: quickProperty.numeric && quickProperty.sliderMaximum > quickProperty.sliderMinimum
+                                    && ["Alpha", "Size (Pixels)", "Line Width", "Decay Time", "Distance"].includes(quickProperty.node.name)
+                                from: quickProperty.sliderMinimum
+                                to: quickProperty.sliderMaximum
+                                value: Number(quickProperty.node.value)
+                                stepSize: quickProperty.node.value_type === "int" ? 1 : 0
+                                enabled: quickProperty.writable
+                                onMoved: root.writeQuickProperty(quickProperty.node, value)
+                            }
+                            StudioTextField {
+                                Layout.fillWidth: true; Layout.minimumWidth: 80
+                                text: root.formattedValue(quickProperty.node.value)
+                                enabled: quickProperty.writable
+                                onEditingFinished: if (text !== root.formattedValue(quickProperty.node.value)) root.writeQuickProperty(quickProperty.node, text)
+                                StudioToolTip { visible: parent.hovered; text: (quickProperty.node.description || quickProperty.node.name) + (quickProperty.numeric ? "\nNative range · 原生范围: " + quickProperty.node.minimum + " … " + quickProperty.node.maximum : "") }
+                            }
+                        }
+                    }
+                }
+            }
+            StudioLabel { id: selectedPropertyTitle; Layout.fillWidth: true; text: root.selection.name || "Select a native property · 选择原生属性"; wrapMode: Text.Wrap }
             StudioLabel { Layout.fillWidth: true; text: root.selection.native_type || ""; color: appearance.colors.secondaryText; wrapMode: Text.WrapAnywhere; font.pixelSize: appearance.metrics.caption }
             StudioLabel { Layout.fillWidth: true; text: root.selection.description || ""; wrapMode: Text.Wrap; textFormat: Text.RichText }
             StudioLabel { visible: !!root.selection.status; Layout.fillWidth: true; text: (root.selection.status || "") + " · " + (root.selection.display_value || ""); wrapMode: Text.Wrap }
@@ -466,12 +665,14 @@ Item {
                 font.pixelSize: appearance.metrics.caption; color: appearance.colors.secondaryText; wrapMode: Text.Wrap
             }
             StudioCheckBox {
+                id: nativeBooleanEditor
                 visible: root.selection.value_type === "bool"
                 text: "Enabled / Value · 启用 / 属性值"; checked: root.selection.value === true
                 enabled: root.client.connected && !!root.selection.enabled && !root.selection.read_only
                 onClicked: root.client.setPropertyValue(root.selection.id, checked)
             }
             StudioSearchComboBox {
+                id: nativeOptionsEditor
                 visible: !!root.selection.options_available
                 Layout.fillWidth: true; sourceModel: root.selection.options || []; selectedText: String(root.selection.value || "")
                 enabled: root.client.connected && !!root.selection.editable && !!root.selection.enabled && !root.selection.read_only
@@ -486,6 +687,7 @@ Item {
                     enabled: root.client.connected && !!root.selection.editable && !!root.selection.enabled && !root.selection.read_only
                     placeholderText: root.selection.native_type && root.selection.native_type.endsWith("ColorProperty") ? "#RRGGBB" : "Native value · 原生属性值"
                     onAccepted: root.applyValue()
+                    onEditingFinished: if (enabled && text !== root.formattedValue(root.selection.value)) root.applyValue()
                 }
                 StudioButton { objectName: "nativePropertyApply"; Layout.fillWidth: parent.columns === 1; Layout.minimumWidth: 0; text: "Apply · 应用"; enabled: propertyEditor.enabled; onClicked: root.applyValue() }
             }

@@ -572,6 +572,13 @@ void ProjectDocument::setMainView(const QVariantMap &settings)
 {
     auto scene = root_.value("composition").toObject();
     auto view = scene.value("main_view").toObject();
+    if (settings.contains("zoom")) {
+        bool ok = false;
+        const double zoom = settings.value("zoom").toDouble(&ok);
+        if (!ok || !std::isfinite(zoom) || zoom < .5 || zoom > 4.)
+            fail(QStringLiteral("相机缩放超出可用范围。"));
+        view.insert("zoom", zoom);
+    }
     updateCameraOptions(view, settings);
     scene.insert("main_view", view); root_.insert("composition", scene);
 }

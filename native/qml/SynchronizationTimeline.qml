@@ -22,17 +22,27 @@ ColumnLayout {
     signal viewChanged()
     spacing: 5
 
+    StudioTarget {
+        key: "sync.timelineZoom"; title: "Timeline Zoom · 同步时间轴缩放"; keywords: "timeline zoom 时间轴 缩放 视野"; workspace: 1
+        category: "Timeline · 时间轴"; target: zoomControl; valueText: timeline.zoom.toFixed(1) + "×"
+        resettable: true; modified: timeline.zoom !== 1
+        onResetRequested: { timeline.zoom = 1; timeline.start = timeline.minimum; timeline.viewChanged() }
+    }
     RowLayout {
         Layout.fillWidth: true
         StudioLabel { text: "Sync Timeline · 同步时间轴"; font.weight: Font.DemiBold }
         Item { Layout.fillWidth: true }
         StudioLabel { text: "Zoom · 缩放" }
         StudioSlider {
-            objectName: "syncTimelineZoom"
+            id: zoomControl; objectName: "syncTimelineZoom"
             Layout.preferredWidth: 130; from: 1; to: 30; value: timeline.zoom
             onMoved: { timeline.zoom = value; timeline.viewChanged() }
+            StudioToolTip { visible: parent.hovered; text: "Zoom into the shared experiment clock; use the bottom slider to scroll · 放大统一实验时间轴，使用下方滑块平移" }
         }
-        StudioButton { text: "Fit · 全部"; onClicked: { timeline.zoom = 1; timeline.start = timeline.minimum; timeline.viewChanged() } }
+        StudioButton {
+            text: "Fit · 全部"; onClicked: { timeline.zoom = 1; timeline.start = timeline.minimum; timeline.viewChanged() }
+            StudioToolTip { visible: parent.hovered; text: "Show the complete Bag and all video ranges · 同时显示完整 Bag 与所有视频区间" }
+        }
     }
     Rectangle {
         id: viewport
@@ -127,6 +137,7 @@ ColumnLayout {
                                 text: row.modelData.label
                                 selected: timeline.selectedIndex === row.index
                                 onClicked: timeline.selected(row.index)
+                                StudioToolTip { visible: parent.hovered; text: row.modelData.label + "\nSelect this camera · 选择此机位，独立编辑其同步配置" }
                             }
                         }
                     }
@@ -152,6 +163,13 @@ ColumnLayout {
             color: appearance.colors.text
         }
     }
+    StudioLabel {
+        Layout.fillWidth: true; wrapMode: Text.Wrap; font.pixelSize: appearance.metrics.caption
+        color: appearance.colors.secondaryText
+        text: timeline.editable
+            ? "Drag a video track to adjust its offset · 拖动视频轨道对齐；点击锚点定位；原始 Bag 时间不变"
+            : "Apply or reset pending anchors to enable track dragging · 应用或重置待处理锚点后，可拖动轨道精调"
+    }
     StudioSlider {
         objectName: "syncTimelineScroll"
         Layout.fillWidth: true
@@ -159,5 +177,6 @@ ColumnLayout {
         to: Math.max(from + 0.001, timeline.maximum - timeline.span)
         value: timeline.start
         onMoved: { timeline.start = value; timeline.viewChanged() }
+        StudioToolTip { visible: parent.hovered; text: "Scroll the visible time range · 平移时间轴可见范围，不更改同步参数" }
     }
 }
