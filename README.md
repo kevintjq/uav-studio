@@ -103,17 +103,31 @@ Video Editor and Trajectory Studio share canvas, transforms, selection, undo and
 ### Research and visualization
 
 - [x] v1.1.0: dual-preview synchronization, anchor fitting and source-PTS stepping; preview/export and safe-upgrade validation.
-- [ ] APE/RPE/RMSE with genuine ground truth, defined alignment, units and intervals.
-- [ ] Multi-experiment statistics, advanced curves and trajectory comparison.
-- [ ] Real-footage AR fusion, advanced corridors and additional RViz plugin coverage.
-- [ ] Improved tracking, foreground extraction and automatic event/attitude sampling.
 
-### Publication and distribution
+#### v1.2.0 — Research analysis (planned, P0)
 
-- [ ] Advanced paper layouts, scale/color-range controls and report generation.
+- [ ] Multiple ROS bags and SLAM/planner results: time/frame alignment, synchronized trajectory comparison and shared experiment intervals.
+- [ ] APE/RPE/RMSE with genuine ground truth, explicit SE(3)/Sim(3)/no-alignment choices as appropriate, units, association rules and evaluation intervals; without ground truth, label comparisons as relative consistency rather than absolute accuracy.
+- [ ] Advanced curves and multi-experiment statistics: velocity, acceleration, attitude, altitude, error plots and trajectory error coloring.
+- [ ] CSV/TUM/KITTI trajectory interchange where applicable, publication-quality plots (PDF/SVG/PNG), scale/color-range controls and experiment tables/reports.
+
+#### v1.3.0 — Advanced research visualization (planned, P1)
+
+- [ ] Advanced flight-corridor visualization and automatic event/attitude sampling.
+- [ ] Improved UAV tracking, foreground extraction and editable motion composites.
+- [ ] Advanced paper layouts, multi-panel figures and extended experiment report generation.
+
+#### v1.4.0 — Rendering and visual fusion (planned, P2)
+
+- [ ] Real-footage AR fusion using calibrated camera intrinsics/extrinsics, coordinate frames and synchronized timestamps.
 - [ ] GPU tiled high-resolution output and further rendering optimization.
+- [ ] Additional RViz plugin coverage and advanced data-source comparison, subject to platform/backend compatibility and real-data validation.
+
+### Distribution and maintenance (follow-up)
+
 - [ ] In-app verified installer downloads and automatic upgrade rollback.
-- [ ] Multiple ROS bags and advanced source comparison.
+
+Version assignments are provisional, not delivery commitments. These are planning items only, not authorization to start development. Implement through independent PRs, reuse existing C++/Qt modules, keep the four existing workspaces and current features intact, and group changes into validated releases. A dedicated research-analysis workspace may be evaluated later. Retain necessary targeted tests and Windows CI; avoid unrelated refactors, repeated unaffected tests and Gallery image production.
 
 Completed core items describe the scoped workflows, not every possible configuration. ROS2, all-plugin RViz parity and pure-vector 3D/video composites are not claimed. Source occlusions may need manual foreground repair. Detailed evidence and remaining work stay in the [acceptance matrix](docs/REBUILD_ACCEPTANCE_CN.md) and [v1 scope](docs/V1_CORE_RELEASE_SCOPE_CN.md).
 
