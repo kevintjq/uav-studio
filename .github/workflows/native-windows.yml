@@ -101,15 +101,22 @@ jobs:
           # GPU timeout and native/stale-frame substitution rejection tests.
           $savedPlatform = $env:QT_QPA_PLATFORM
           $savedBackend = $env:QT_QUICK_BACKEND
+          $savedFontDirectory = $env:QT_QPA_FONTDIR
           try {
             $env:QT_QPA_PLATFORM = 'offscreen'
             $env:QT_QUICK_BACKEND = 'software'
             $env:QT_FORCE_STDERR_LOGGING = '1'
+            # The offscreen platform does not discover Windows fonts itself.
+            $env:QT_QPA_FONTDIR = Join-Path $env:SystemRoot 'Fonts'
+            if (!(Test-Path -LiteralPath $env:QT_QPA_FONTDIR -PathType Container)) {
+              throw 'Windows system fonts are unavailable for the Qt UI checks.'
+            }
             ctest --test-dir build-native -C Release --output-on-failure -E '^movie_gpu_preflight$'
             if ($LASTEXITCODE -ne 0) { throw 'Hosted software compatibility tests failed.' }
           } finally {
             $env:QT_QPA_PLATFORM = $savedPlatform
             $env:QT_QUICK_BACKEND = $savedBackend
+            $env:QT_QPA_FONTDIR = $savedFontDirectory
           }
           ./native/tools/test-windows-runtime-payload.ps1
           if (!$?) { throw 'Windows standalone payload guard regression failed.' }
