@@ -76,7 +76,7 @@ Item {
     }
     Rectangle {
         id: highlight
-        parent: root.target ? root.target.Window.window?.contentItem : null
+        parent: root.target ? (root.target.Window.window?.contentItem ?? null) : null
         visible: false; z: 10000
         color: "transparent"
         border.color: appearance.colors.accent

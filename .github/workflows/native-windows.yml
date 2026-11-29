@@ -104,6 +104,7 @@ jobs:
           try {
             $env:QT_QPA_PLATFORM = 'offscreen'
             $env:QT_QUICK_BACKEND = 'software'
+            $env:QT_FORCE_STDERR_LOGGING = '1'
             ctest --test-dir build-native -C Release --output-on-failure -E '^movie_gpu_preflight$'
             if ($LASTEXITCODE -ne 0) { throw 'Hosted software compatibility tests failed.' }
           } finally {
